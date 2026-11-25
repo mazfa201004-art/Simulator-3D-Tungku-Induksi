@@ -439,13 +439,13 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     act: 5,
     actTitle: 'ACT 05: MUTU, SUHU & PENUANGAN',
     sceneCode: 'SCENE 5.2',
-    title: 'Pengukuran Suhu Cairan Sesuai Target Job Order',
-    sopReference: 'Tahap 5.2 • Verifikasi Suhu Tapping dengan Termokopel Celup',
-    instruction: 'Celupkan sensor pirometer selama 2 detik ke cairan logam hingga terkunci pada target suhu spesifikasi Job Order.',
-    objective: 'Suhu terverifikasi tepat sesuai toleransi target spesifikasi Job Order aktif.',
-    clue: 'Ambil pirometer celup dari pegboard lalu tekan tombol Celupkan di kanan bawah hingga sinyal BEEP berbunyi.',
-    metallurgyNote: 'Suhu tapping harus tepat: FC berkisar 1390-1450°C, sedangkan FCD berkisar 1510-1520°C untuk kompensasi panas reaksi nodularisasi.',
-    targetPreset: 'lance',
+    title: 'Penurunan Daya ke 35 kW (Holding) & Pengukuran Suhu Pirometer',
+    sopReference: 'Tahap 5.2 • Daya Tahan (Holding Power 35 kW) & Verifikasi Suhu Tapping',
+    instruction: 'Turunkan daya kabinet inverter dari 150 kW ke 35 kW (Holding Power, rentang 30-40 kW), lalu celupkan sensor pirometer selama 2 detik ke cairan logam hingga terkunci pada target suhu Job Order.',
+    objective: 'Daya tanur diturunkan ke kisaran Holding 35 kW (30-40 kW) dan suhu cairan terverifikasi memenuhi toleransi target Job Order.',
+    clue: 'Buka Kabinet Inverter Oranye dan klik tombol preset 23% • HOLDING (35 kW) (atau geser ke 30-40 kW), lalu ambil pirometer celup dari meja perkakas dan tekan Celupkan hingga BEEP.',
+    metallurgyNote: 'Menurunkan daya ke 35 kW (Holding) sebelum pengukuran & penuangan meredam gejolak adukan elektromagnetik Lorentz serta menjaga kestabilan suhu tapping (FC: 1390-1450°C, FCD: 1510-1520°C).',
+    targetPreset: 'cabinet',
     actionKey: 'action_dip_pyrometer',
     scoreCategory: 'qualityPouring',
     points: 6,
@@ -458,10 +458,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     sceneCode: 'SCENE 5.3',
     title: 'Preheating Ladel & Tapping Hidrolik (Reaksi FeSiMg)',
     sopReference: 'Tahap 5.3 • Penuangan Logam Cair dari Tungku ke Ladel (Tapping)',
-    instruction: 'Posisikan ladel preheated di depan moncong tanur, lalu miringkan tanur untuk menuang logam cair ke dalam ladel.',
-    objective: 'Ladel terisi >= 60% dan logam cair di dalam tanur berpindah ke ladel.',
-    clue: 'Gunakan remot memiringkan tungku (COB-61) di sebelah kanan atau tekan tombol Tapping di panel panduan.',
-    metallurgyNote: 'Ladel harus membara merah (>600°C) agar cairan tidak beku dan refraktori ladel bebas lembab.',
+    instruction: 'Pastikan daya tetap di posisi Holding (<= 40 kW), posisikan ladel preheated di depan moncong tanur, lalu miringkan tanur untuk menuang logam cair ke dalam ladel.',
+    objective: 'Daya tetap aman di Holding (<= 40 kW), ladel terisi >= 60%, dan logam cair berpindah dari tanur ke ladel.',
+    clue: 'Pastikan potensio sudah diturunkan ke ~35 kW, posisikan ladel di depan tungku, lalu tahan tombol TUANG pada remot memiringkan tungku (COB-61).',
+    metallurgyNote: 'Ladel harus membara merah (>600°C) agar cairan tidak beku dan refraktori ladel bebas lembab, serta daya tanur wajib sudah turun ke Holding <= 40 kW.',
     targetPreset: 'ladle',
     actionKey: 'action_tapping_ladle',
     scoreCategory: 'qualityPouring',
@@ -529,13 +529,22 @@ export interface StudentScoreRubric {
   formulaMelting: number;    // Max 20
   qualityPouring: number;    // Max 20
   shutdownCooling: number;   // Max 15
-  totalScore: number;        // Max 100
-  isPassed: boolean;         // KKM 75
+  completedSopCount: number; // 0..20
+  totalSopCount: number;     // 20
+  isAllSopCompleted: boolean;
+  hasCriticalK3Violation: boolean;
+  totalScore: number;        // Max 100 (0 if criticalK3Violation)
+  isPassed: boolean;         // 100% SOP (20/20) && no K3 violation && totalScore >= 75
 }
 
 export const calculateStudentScore = (
   completedSteps: Record<number, boolean>,
-  penalties: { formulaMismatch?: boolean; thermalShock?: boolean; coldShut?: boolean } = {}
+  penalties: {
+    formulaMismatch?: boolean;
+    thermalShock?: boolean;
+    coldShut?: boolean;
+    criticalK3Violation?: boolean;
+  } = {}
 ): StudentScoreRubric => {
   let k3JobOrder = 0;
   let coolingSequential = 0;
@@ -543,9 +552,11 @@ export const calculateStudentScore = (
   let formulaMelting = 0;
   let qualityPouring = 0;
   let shutdownCooling = 0;
+  let completedSopCount = 0;
 
   STORYBOARD_SCENES.forEach((scene) => {
     if (completedSteps[scene.number]) {
+      completedSopCount += 1;
       switch (scene.scoreCategory) {
         case 'k3JobOrder':
           k3JobOrder += scene.points;
@@ -574,8 +585,13 @@ export const calculateStudentScore = (
   if (penalties.thermalShock) powerPreheat = Math.max(0, powerPreheat - 4);
   if (penalties.coldShut) qualityPouring = Math.max(0, qualityPouring - 5);
 
-  const totalScore = k3JobOrder + coolingSequential + powerPreheat + formulaMelting + qualityPouring + shutdownCooling;
-  const isPassed = totalScore >= 75;
+  const totalSopCount = STORYBOARD_SCENES.length;
+  const isAllSopCompleted = completedSopCount === totalSopCount;
+  const hasCriticalK3Violation = Boolean(penalties.criticalK3Violation);
+  const rawTotalScore = k3JobOrder + coolingSequential + powerPreheat + formulaMelting + qualityPouring + shutdownCooling;
+  const totalScore = hasCriticalK3Violation ? 0 : rawTotalScore;
+  // Cumulative pass gate: all 20 SOP steps must be completed (100%) with zero fatal K3 violation and KKM >= 75
+  const isPassed = isAllSopCompleted && !hasCriticalK3Violation && totalScore >= 75;
 
   return {
     k3JobOrder,
@@ -584,6 +600,10 @@ export const calculateStudentScore = (
     formulaMelting,
     qualityPouring,
     shutdownCooling,
+    completedSopCount,
+    totalSopCount,
+    isAllSopCompleted,
+    hasCriticalK3Violation,
     totalScore,
     isPassed,
   };

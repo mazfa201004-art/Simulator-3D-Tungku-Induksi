@@ -1,28 +1,19 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { useViewportProfile } from './useViewportProfile';
 
 interface VirtualJoystickProps {
   className?: string;
 }
 
-function detectTouchOrMobile(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    'ontouchstart' in window ||
-    navigator.maxTouchPoints > 0 ||
-    window.innerWidth <= 840 ||
-    (window.innerHeight <= 520 && window.innerWidth <= 960) ||
-    /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-  );
-}
-
 /**
- * Permanent semi-transparent mobile analog pad at bottom-left.
- * Sits above floating HUD panels (such as SOPGuidePanel) with touchAction: 'none'
- * and direct DOM transforms so walking POV remains buttery-smooth without scroll stutters.
+ * Compact semi-transparent mobile analog pad at bottom-left.
+ * Scales ergonomically for phone portrait & landscape (~76-82px) above the compact nav bar
+ * and sits above floating SOP cards with touchAction: 'none'.
  */
 export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
   const setJoystickVector = useSimStore((s) => s.setJoystickVector);
+  const { isMobile, isShortLandscape, isTouch } = useViewportProfile();
 
   const padRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
@@ -30,19 +21,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const [isActive, setIsActive] = useState(false);
-  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchOrMobile());
 
-  useEffect(() => {
-    const checkTouch = () => {
-      setIsTouchDevice(detectTouchOrMobile());
-    };
-    checkTouch();
-    window.addEventListener('resize', checkTouch);
-    return () => window.removeEventListener('resize', checkTouch);
-  }, []);
-
-  const PAD_SIZE = 112; // 112px comfortable thumb diameter
-  const MAX_DISTANCE = 38; // Max knob displacement from center
+  const PAD_SIZE = isShortLandscape ? 76 : 82;
+  const KNOB_SIZE = isShortLandscape ? 32 : 34;
+  const MAX_DISTANCE = isShortLandscape ? 24 : 26;
   const DEADZONE = 0.06;
 
   const applyKnobTransform = useCallback((x: number, y: number) => {
@@ -95,7 +77,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
     return () => window.removeEventListener('blur', handleBlur);
   }, [resetStick]);
 
-  if (!isTouchDevice) return null;
+  if (!isMobile && !isTouch) return null;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -156,8 +138,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
       onLostPointerCapture={handlePointerEnd}
       style={{
         position: 'fixed',
-        left: 'calc(clamp(38px, 6.5vw, 62px) + env(safe-area-inset-left, 0px))',
-        bottom: 'calc(104px + env(safe-area-inset-bottom, 0px))',
+        left: 'calc(clamp(16px, 3.8vw, 34px) + env(safe-area-inset-left, 0px))',
+        bottom: isShortLandscape
+          ? 'calc(64px + env(safe-area-inset-bottom, 0px))'
+          : 'calc(74px + env(safe-area-inset-bottom, 0px))',
         width: `${PAD_SIZE}px`,
         height: `${PAD_SIZE}px`,
         borderRadius: '50%',
@@ -166,7 +150,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
         userSelect: 'none',
         WebkitUserSelect: 'none',
         pointerEvents: 'auto',
-        opacity: isActive ? 0.96 : 0.65,
+        opacity: isActive ? 0.96 : 0.7,
         transition: 'opacity 0.14s ease',
         display: 'flex',
         alignItems: 'center',
@@ -178,16 +162,16 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
       <div
         style={{
           position: 'absolute',
-          top: '-20px',
+          top: '-16px',
           left: '50%',
           transform: 'translateX(-50%)',
-          fontSize: '8.5px',
+          fontSize: '8px',
           fontWeight: 800,
-          letterSpacing: '0.06em',
+          letterSpacing: '0.05em',
           color: '#38bdf8',
           background: 'rgba(15, 23, 42, 0.88)',
-          padding: '2px 7px',
-          borderRadius: '8px',
+          padding: '1px 6px',
+          borderRadius: '6px',
           border: '1px solid rgba(56, 189, 248, 0.45)',
           whiteSpace: 'nowrap',
           pointerEvents: 'none',
@@ -238,8 +222,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
         <div
           ref={knobRef}
           style={{
-            width: '44px',
-            height: '44px',
+            width: `${KNOB_SIZE}px`,
+            height: `${KNOB_SIZE}px`,
             borderRadius: '50%',
             background: 'radial-gradient(circle, #38bdf8 10%, #0284c7 90%)',
             border: '2px solid rgba(255, 255, 255, 0.92)',

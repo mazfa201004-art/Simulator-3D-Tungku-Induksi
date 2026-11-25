@@ -1,9 +1,11 @@
 import React from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { useViewportProfile } from './useViewportProfile';
 import { inductionAudio } from '../fx/InductionAudio';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
 
 export const InspectionModal: React.FC = () => {
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
   const isInspectionModalOpen = useSimStore((s) => s.isInspectionModalOpen);
   const setInspectionModalOpen = useSimStore((s) => s.setInspectionModalOpen);
   const inspection = useSimStore((s) => s.inspection);
@@ -71,10 +73,14 @@ export const InspectionModal: React.FC = () => {
       onClick={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
-        top: '64px',
-        right: '16px',
-        width: 'min(420px, calc(100vw - 24px))',
-        maxHeight: 'calc(100dvh - 82px)',
+        top: isShortLandscape ? '44px' : isCompactPortrait ? '74px' : '64px',
+        right: isMobile ? '8px' : '16px',
+        width: isMobile ? 'min(320px, calc(100vw - 16px))' : 'min(420px, calc(100vw - 24px))',
+        maxHeight: isShortLandscape
+          ? 'calc(100dvh - 96px)'
+          : isCompactPortrait
+            ? 'min(92dvh, calc(100dvh - 138px))'
+            : 'calc(100dvh - 82px)',
         zIndex: 10005,
         display: 'flex',
         flexDirection: 'column',
@@ -146,7 +152,7 @@ export const InspectionModal: React.FC = () => {
             backgroundColor: '#fcfaf2',
             border: '1px solid #d6d3d1',
             borderRadius: '6px',
-            padding: '14px 14px 16px 14px',
+            padding: isMobile ? '10px 10px 12px 10px' : '14px 14px 16px 14px',
             boxSizing: 'border-box',
             color: '#0f172a',
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',

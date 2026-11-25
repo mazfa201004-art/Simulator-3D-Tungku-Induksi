@@ -86,22 +86,16 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
   const isLite = performanceProfile === 'lite';
 
   const coilOn = useSimStore((s) => s.coilOn);
-  const startFurnace = useSimStore((s) => s.startFurnace);
-  const stopFurnace = useSimStore((s) => s.stopFurnace);
   const powerSetpoint = useSimStore((s) => s.powerSetpoint);
-  const setPowerSetpoint = useSimStore((s) => s.setPowerSetpoint);
   const masterPowerOn = useSimStore((s) => s.masterPowerOn);
-  const setMasterPower = useSimStore((s) => s.setMasterPower);
   const transformerBreakerOn = useSimStore((s) => s.transformerBreakerOn);
   const emergencyTripped = useSimStore((s) => s.emergencyTripped);
-  const triggerEmergencyStop = useSimStore((s) => s.triggerEmergencyStop);
-  const resetEmergencyStop = useSimStore((s) => s.resetEmergencyStop);
   const setActiveHoverObject = useSimStore((s) => s.setActiveHoverObject);
 
   const isCabinetEnergized = transformerBreakerOn && masterPowerOn;
 
-  // Cabinet controller menu state
-  const [controllerMenu, setControllerMenu] = useState<'FREQ' | 'TEMP' | 'POWER'>('FREQ');
+  // Cabinet controller menu state (display-only; operations happen in floating modal)
+  const [controllerMenu] = useState<'FREQ' | 'TEMP' | 'POWER'>('FREQ');
 
   // Meter needles refs for physical needle movement
   const needleDcvRef = useRef<THREE.Mesh>(null);
@@ -126,11 +120,13 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
   const rockerSwitchRef = useRef<THREE.Group>(null);
   // Reset button cap ref
   const resetBtnCapRef = useRef<THREE.Group>(null);
-  const [resetPressed, setResetPressed] = useState(false);
+  const [resetPressed] = useState(false);
 
   useFrame((_, delta) => {
     const { sim, coilOn } = useSimStore.getState();
     const effectivePower = isCabinetEnergized && !emergencyTripped && coilOn ? powerSetpoint : 0;
+
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
 
     // Rocker switch physical tilt angle
     if (rockerSwitchRef.current) {
@@ -138,7 +134,7 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
       rockerSwitchRef.current.rotation.x = THREE.MathUtils.lerp(
         rockerSwitchRef.current.rotation.x,
         targetRockerRot,
-        delta * 20
+        1 - Math.exp(-20 * safeDelta)
       );
     }
 
@@ -148,7 +144,7 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
       resetBtnCapRef.current.position.z = THREE.MathUtils.lerp(
         resetBtnCapRef.current.position.z,
         targetZ,
-        delta * 25
+        1 - Math.exp(-25 * safeDelta)
       );
     }
 
@@ -234,55 +230,24 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
     }
   });
 
-  // Toggle main master power switch on left door
-  const handleToggleMasterPower = (e: any) => {
-    e.stopPropagation();
+  const handleOpenCabinetModalOnly = (e?: any) => {
+    if (e?.stopPropagation) e.stopPropagation();
+    const st = useSimStore.getState();
+    if (st.isDragging3DControl || st.isLadlePouringToMold) return;
     inductionAudio.resume();
     inductionAudio.playClick();
-    if (!transformerBreakerOn) {
-      // Upstream 20kV transformer is OFF: Cabinet switch CANNOT energize the system, and CANNOT turn on the transformer!
-      return;
-    }
-    setMasterPower(!masterPowerOn);
+    st.setCabinetPanelModalOpen(true);
   };
 
-  // Controller keypad buttons
-  const handleControllerButton = (action: 'UP' | 'DOWN' | 'SET' | 'ENT', e: any) => {
-    e.stopPropagation();
-    inductionAudio.resume();
-    inductionAudio.playClick();
-    if (!masterPowerOn || emergencyTripped) return;
+  // All 3D controls on the cabinet open the floating modal instead of direct 3D actuation
+  const handleToggleMasterPower = (e: any) => handleOpenCabinetModalOnly(e);
 
-    if (action === 'UP') {
-      setPowerSetpoint(Math.min(1.0, powerSetpoint + 0.05));
-    } else if (action === 'DOWN') {
-      setPowerSetpoint(Math.max(0.0, powerSetpoint - 0.05));
-    } else if (action === 'SET') {
-      setControllerMenu((prev) => (prev === 'FREQ' ? 'TEMP' : prev === 'TEMP' ? 'POWER' : 'FREQ'));
-    }
-  };
+  const handleControllerButton = (_action: 'UP' | 'DOWN' | 'SET' | 'ENT', e: any) =>
+    handleOpenCabinetModalOnly(e);
 
-  // Emergency Stop trip / twist-to-release
-  const handleEmergencyStop = (e: any) => {
-    e.stopPropagation();
-    inductionAudio.resume();
-    inductionAudio.playClick();
-    if (emergencyTripped) {
-      resetEmergencyStop();
-    } else {
-      triggerEmergencyStop();
-    }
-  };
+  const handleEmergencyStop = (e: any) => handleOpenCabinetModalOnly(e);
 
-  // Reset button click
-  const handleReset = (e: any) => {
-    e.stopPropagation();
-    inductionAudio.resume();
-    inductionAudio.playClick();
-    setResetPressed(true);
-    setTimeout(() => setResetPressed(false), 200);
-    resetEmergencyStop();
-  };
+  const handleReset = (e: any) => handleOpenCabinetModalOnly(e);
 
   const width = 1.25;
   const height = 1.90;
@@ -444,8 +409,14 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
                 key={bi}
                 position={[btn.x, 0, 0]}
                 onClick={(e) => handleControllerButton(btn.id as any, e)}
-                onPointerOver={() => (document.body.style.cursor = 'pointer')}
-                onPointerOut={() => (document.body.style.cursor = 'auto')}
+                onPointerOver={() => {
+                  setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)');
+                  document.body.style.cursor = 'pointer';
+                }}
+                onPointerOut={() => {
+                  setActiveHoverObject(null);
+                  document.body.style.cursor = 'auto';
+                }}
               >
                 <mesh>
                   <boxGeometry args={[0.032, 0.022, 0.006]} />
@@ -459,12 +430,18 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
           </group>
 
           {/* --- INTERACTIVE MAIN POWER ROCKER SWITCH / BREAKER (Gambar 1) --- */}
-          {/* User specifically requested: "yg paling kanan apakah tombol power? minimal tombol powernya bisa ditekan lah" */}
+          {/* Only opens floating CabinetControlModal to prevent misclicks on 3D cabinet */}
           <group
             position={[0.10, -0.09, 0.014]}
             onClick={handleToggleMasterPower}
-            onPointerOver={() => (document.body.style.cursor = 'pointer')}
-            onPointerOut={() => (document.body.style.cursor = 'auto')}
+            onPointerOver={() => {
+              setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)');
+              document.body.style.cursor = 'pointer';
+            }}
+            onPointerOut={() => {
+              setActiveHoverObject(null);
+              document.body.style.cursor = 'auto';
+            }}
           >
             {/* Switch Bezel Socket */}
             <mesh>
@@ -933,7 +910,7 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
               st.setCabinetPanelModalOpen(true);
             }}
             onPointerOver={() => {
-              setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Panel Kontrol)');
+              setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)');
               document.body.style.cursor = 'pointer';
             }}
             onPointerOut={() => {
@@ -956,7 +933,7 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
               st.setCabinetPanelModalOpen(true);
             }}
             onPointerOver={() => {
-              setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Panel Kontrol)');
+              setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)');
               document.body.style.cursor = 'pointer';
             }}
             onPointerOut={() => {
@@ -1031,10 +1008,9 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
               baseColor="#22c55e"
               glowColor="#4ade80"
               position={[-0.15, 0, 0]}
-              onClick={() => {
-                if (masterPowerOn && !emergencyTripped) startFurnace();
-              }}
+              onClick={() => handleOpenCabinetModalOnly()}
               isActive={masterPowerOn && !emergencyTripped && coilOn}
+              hoverLabel="Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)"
             />
 
             {/* 2. STOP Pushbutton (Vibrant Industrial Red) */}
@@ -1045,17 +1021,23 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
               baseColor="#ef4444"
               glowColor="#f87171"
               position={[-0.075, 0, 0]}
-              onClick={stopFurnace}
+              onClick={() => handleOpenCabinetModalOnly()}
               isActive={!coilOn}
+              hoverLabel="Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)"
             />
 
-            {/* 3. FUNCTIONAL RESET Pushbutton (Hitam / Abu-Abu) */}
-            {/* User asked: "apakah tombol reset berfungsi?" -> Yes, fully interactive now! */}
+            {/* 3. FUNCTIONAL RESET Pushbutton (Opens Floating Modal) */}
             <group
               position={[0.0, 0, 0]}
               onClick={handleReset}
-              onPointerOver={() => (document.body.style.cursor = 'pointer')}
-              onPointerOut={() => (document.body.style.cursor = 'auto')}
+              onPointerOver={() => {
+                setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)');
+                document.body.style.cursor = 'pointer';
+              }}
+              onPointerOut={() => {
+                setActiveHoverObject(null);
+                document.body.style.cursor = 'auto';
+              }}
             >
               {/* Chrome Bezel Ring */}
               <mesh rotation={[Math.PI / 2, 0, 0]}>
@@ -1074,10 +1056,13 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
               </Text>
             </group>
 
-            {/* 4. Power Potentiometer Rotary Dial Knob */}
+            {/* 4. Power Potentiometer Rotary Dial Knob (Opens Floating Modal) */}
             <Knob3D
               position={[0.08, 0, 0]}
               onDragStateChange={onDragStateChange}
+              readOnly3D
+              onOpenModal={() => handleOpenCabinetModalOnly()}
+              hoverLabel="Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)"
             />
 
             {/* 5. MUSHROOM EMERGENCY STOP (E-STOP) WITH UNOBSTRUCTED TEXT */}
@@ -1116,11 +1101,7 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
                 onClick={handleEmergencyStop}
                 onPointerOver={() => {
                   if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
-                  setActiveHoverObject(
-                    emergencyTripped
-                      ? 'Emergency Stop Terkunci (Klik / Putar ke Kiri untuk Membuka Kunci)'
-                      : 'Tombol Emergency Stop Jamur Merah (Klik untuk Memutus Daya Darurat)'
-                  );
+                  setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)');
                 }}
                 onPointerOut={() => {
                   if (typeof document !== 'undefined') document.body.style.cursor = 'auto';

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { useViewportProfile } from './useViewportProfile';
 
 export const CoagulantDosingModal: React.FC = () => {
   const isCoagulantModalOpen = useSimStore((s) => s.isCoagulantModalOpen);
@@ -9,6 +10,7 @@ export const CoagulantDosingModal: React.FC = () => {
   const setCoagulantDoseKg = useSimStore((s) => s.setCoagulantDoseKg);
   const setIsShovelFilled = useSimStore((s) => s.setIsShovelFilled);
   const setHeldTool = useSimStore((s) => s.setHeldTool);
+  const { isMobile } = useViewportProfile();
 
   if (!isCoagulantModalOpen) return null;
 
@@ -41,7 +43,7 @@ export const CoagulantDosingModal: React.FC = () => {
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 9999,
-        padding: '16px',
+        padding: isMobile ? '10px' : '16px',
         pointerEvents: 'auto',
       }}
       onPointerDown={(e) => e.stopPropagation()}
@@ -50,7 +52,8 @@ export const CoagulantDosingModal: React.FC = () => {
       <div
         style={{
           width: '100%',
-          maxWidth: '480px',
+          maxWidth: isMobile ? '420px' : '480px',
+          maxHeight: '92dvh',
           background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
           border: '2px solid #38bdf8',
           borderRadius: '14px',
@@ -68,22 +71,22 @@ export const CoagulantDosingModal: React.FC = () => {
         {/* Header */}
         <div
           style={{
-            padding: '14px 18px',
+            padding: isMobile ? '10px 14px' : '14px 18px',
             background: 'rgba(15, 23, 42, 0.85)',
             borderBottom: '1px solid rgba(56, 189, 248, 0.3)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexShrink: 0,
             pointerEvents: 'auto',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '20px' }}>🥄</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div>
-              <div style={{ fontSize: '15px', fontWeight: 900, color: '#38bdf8', letterSpacing: '0.04em' }}>
+              <div style={{ fontSize: isMobile ? '13px' : '15px', fontWeight: 900, color: '#38bdf8', letterSpacing: '0.03em' }}>
                 DOSING SERBUK KOAGULAN (DROSAN)
               </div>
-              <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+              <div style={{ fontSize: isMobile ? '10px' : '11px', color: '#94a3b8' }}>
                 Parameter Takaran Pengikatan Terak (Adegan 15/20)
               </div>
             </div>
@@ -95,7 +98,9 @@ export const CoagulantDosingModal: React.FC = () => {
               background: 'transparent',
               border: 'none',
               color: '#94a3b8',
-              fontSize: '20px',
+              fontSize: '18px',
+              minWidth: '36px',
+              minHeight: '36px',
               cursor: 'pointer',
               padding: '4px',
               lineHeight: 1,
@@ -107,7 +112,7 @@ export const CoagulantDosingModal: React.FC = () => {
         </div>
 
         {/* Body Content */}
-        <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px', pointerEvents: 'auto' }}>
+        <div style={{ padding: isMobile ? '12px 14px' : '18px', overflowY: 'auto', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: isMobile ? '10px' : '14px', pointerEvents: 'auto' }}>
           {/* Dose Parameter Display */}
           <div
             style={{

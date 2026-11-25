@@ -117,13 +117,21 @@ export const ConnectedWaterCables: React.FC<ConnectedWaterCablesProps> = ({
   }, [cStart1, cStart2, furnacePivotPos]);
 
   useFrame((_, delta) => {
-    const targetRad = (useSimStore.getState().tiltAngle * Math.PI) / 180;
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
+    const rawAngle = useSimStore.getState().tiltAngle;
+    const targetRad = THREE.MathUtils.clamp(
+      ((Number.isFinite(rawAngle) ? rawAngle : 0) * Math.PI) / 180,
+      0,
+      Math.PI / 2
+    );
 
-    // Synchronize smoothly with IndustrialFurnace.tsx lerp speed
-    currentTiltRadRef.current = THREE.MathUtils.lerp(
-      currentTiltRadRef.current,
-      targetRad,
-      delta * 12
+    // Synchronize smoothly with clamped exponential damping (prevents low-FPS spin overshoot)
+    const currentRad = Number.isFinite(currentTiltRadRef.current) ? currentTiltRadRef.current : 0;
+    const cableAlpha = 1 - Math.exp(-12 * safeDelta);
+    currentTiltRadRef.current = THREE.MathUtils.clamp(
+      THREE.MathUtils.lerp(currentRad, targetRad, cableAlpha),
+      0,
+      Math.PI / 2
     );
 
     const tiltRad = currentTiltRadRef.current;

@@ -72,6 +72,7 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
   const meterNeedleRef = useRef<THREE.Mesh>(null);
 
   useFrame((_, delta) => {
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
     // Dynamic needle deflection on analog meter (0 deg = left, 90 deg = right)
     if (meterNeedleRef.current) {
       const t = Math.min(1, Math.max(0, tiltAngle / 90));
@@ -79,30 +80,35 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
       meterNeedleRef.current.rotation.z = THREE.MathUtils.lerp(
         meterNeedleRef.current.rotation.z,
         targetNeedleRad,
-        delta * 10
+        1 - Math.exp(-10 * safeDelta)
       );
     }
 
+    const btnAlpha = 1 - Math.exp(-25 * safeDelta);
     if (btnDownRef.current) {
       const targetZ = pressDown ? 0.002 : 0.006;
-      btnDownRef.current.position.z = THREE.MathUtils.lerp(btnDownRef.current.position.z, targetZ, delta * 25);
+      btnDownRef.current.position.z = THREE.MathUtils.lerp(btnDownRef.current.position.z, targetZ, btnAlpha);
     }
     if (btnUpRef.current) {
       const targetZ = pressUp ? 0.002 : 0.006;
-      btnUpRef.current.position.z = THREE.MathUtils.lerp(btnUpRef.current.position.z, targetZ, delta * 25);
+      btnUpRef.current.position.z = THREE.MathUtils.lerp(btnUpRef.current.position.z, targetZ, btnAlpha);
     }
     if (btnStartRef.current) {
       const targetZ = pressStart ? 0.002 : 0.006;
-      btnStartRef.current.position.z = THREE.MathUtils.lerp(btnStartRef.current.position.z, targetZ, delta * 25);
+      btnStartRef.current.position.z = THREE.MathUtils.lerp(btnStartRef.current.position.z, targetZ, btnAlpha);
     }
     if (btnStopRef.current) {
       const targetZ = pressStop ? 0.002 : 0.006;
-      btnStopRef.current.position.z = THREE.MathUtils.lerp(btnStopRef.current.position.z, targetZ, delta * 25);
+      btnStopRef.current.position.z = THREE.MathUtils.lerp(btnStopRef.current.position.z, targetZ, btnAlpha);
     }
     if (tiltKnobRef.current) {
       // 0 rad when permitted (ON), -Math.PI / 4 when locked (OFF)
       const targetRot = tiltPermit ? 0 : -Math.PI / 4;
-      tiltKnobRef.current.rotation.z = THREE.MathUtils.lerp(tiltKnobRef.current.rotation.z, targetRot, delta * 15);
+      tiltKnobRef.current.rotation.z = THREE.MathUtils.lerp(
+        tiltKnobRef.current.rotation.z,
+        targetRot,
+        1 - Math.exp(-15 * safeDelta)
+      );
     }
   });
 
@@ -708,6 +714,11 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
                 setPressDown(false);
                 stopTiltingForward();
               }}
+              onPointerCancel={(e) => {
+                e.stopPropagation();
+                setPressDown(false);
+                stopTiltingForward();
+              }}
             >
               <cylinderGeometry args={[0.0185, 0.0185, 0.008, 24]} />
               <meshStandardMaterial
@@ -761,6 +772,16 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
                 setPressDown(false);
                 stopTiltingForward();
               }}
+              onPointerCancel={(e) => {
+                e.stopPropagation();
+                setPressDown(false);
+                stopTiltingForward();
+              }}
+              onPointerOut={(e) => {
+                e.stopPropagation();
+                setPressDown(false);
+                stopTiltingForward();
+              }}
             >
               <boxGeometry args={[0.055, 0.055, 0.03]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -801,6 +822,11 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
                 startTiltingBackward();
               }}
               onPointerUp={(e) => {
+                e.stopPropagation();
+                setPressUp(false);
+                stopTiltingBackward();
+              }}
+              onPointerCancel={(e) => {
                 e.stopPropagation();
                 setPressUp(false);
                 stopTiltingBackward();
@@ -854,6 +880,16 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
                 startTiltingBackward();
               }}
               onPointerUp={(e) => {
+                e.stopPropagation();
+                setPressUp(false);
+                stopTiltingBackward();
+              }}
+              onPointerCancel={(e) => {
+                e.stopPropagation();
+                setPressUp(false);
+                stopTiltingBackward();
+              }}
+              onPointerOut={(e) => {
                 e.stopPropagation();
                 setPressUp(false);
                 stopTiltingBackward();

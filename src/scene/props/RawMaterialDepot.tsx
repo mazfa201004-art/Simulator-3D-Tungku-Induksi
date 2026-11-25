@@ -1338,7 +1338,7 @@ export const RawMaterialDepot: React.FC<RawMaterialDepotProps> = ({ isLiteMode =
             onClick={handleOpenSequentialCharging}
             onPointerOver={(e) => {
               e.stopPropagation();
-              setActiveHoverObject('Keranjang Muat (Skip Bucket) 250 kg — Klik untuk Simulasi Pemuatan 3 Tahap (Adegan 13)');
+              setActiveHoverObject('Keranjang Muat (Skip Bucket) 250 kg - Klik untuk Simulasi Pemuatan 3 Tahap (Adegan 13)');
             }}
             onPointerOut={() => setActiveHoverObject(null)}
           >

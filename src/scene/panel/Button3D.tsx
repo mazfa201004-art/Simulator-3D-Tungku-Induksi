@@ -15,6 +15,7 @@ interface Button3DProps {
   rotation?: [number, number, number];
   onClick: () => void;
   isActive?: boolean;
+  hoverLabel?: string;
 }
 
 /**
@@ -31,6 +32,7 @@ export const Button3D: React.FC<Button3DProps> = ({
   rotation = [0, 0, 0],
   onClick,
   isActive = false,
+  hoverLabel,
 }) => {
   const capRef = useRef<THREE.Group>(null);
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -44,16 +46,24 @@ export const Button3D: React.FC<Button3DProps> = ({
   const targetZ = pressed ? -0.0035 : 0.0;
 
   useFrame((_, delta) => {
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
     if (capRef.current) {
-      capRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), delta * 20);
-      capRef.current.position.z = THREE.MathUtils.lerp(capRef.current.position.z, targetZ, delta * 30);
+      capRef.current.scale.lerp(
+        new THREE.Vector3(targetScale, targetScale, targetScale),
+        1 - Math.exp(-20 * safeDelta)
+      );
+      capRef.current.position.z = THREE.MathUtils.lerp(
+        capRef.current.position.z,
+        targetZ,
+        1 - Math.exp(-30 * safeDelta)
+      );
     }
 
     if (materialRef.current) {
       materialRef.current.emissiveIntensity = THREE.MathUtils.lerp(
         materialRef.current.emissiveIntensity,
         targetEmissive,
-        delta * 15
+        1 - Math.exp(-15 * safeDelta)
       );
     }
   });
@@ -61,12 +71,18 @@ export const Button3D: React.FC<Button3DProps> = ({
   const handlePointerOver = (e: any) => {
     e.stopPropagation();
     setHovered(true);
+    if (hoverLabel) {
+      useSimStore.getState().setActiveHoverObject(hoverLabel);
+    }
     document.body.style.cursor = 'pointer';
   };
 
   const handlePointerOut = (e: any) => {
     e.stopPropagation();
     setHovered(false);
+    if (hoverLabel) {
+      useSimStore.getState().setActiveHoverObject(null);
+    }
     if (pressed) {
       setPressed(false);
       useSimStore.getState().setIsDragging3DControl(false);

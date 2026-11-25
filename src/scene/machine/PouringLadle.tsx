@@ -75,15 +75,14 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
   const setIsDragging3DControl = useSimStore((s) => s.setIsDragging3DControl);
   const setActiveHoverObject = useSimStore((s) => s.setActiveHoverObject);
   const performanceProfile = useSimStore((s) => s.performanceProfile);
-  const singleMoldFillLevel = useSimStore((s) => s.singleMoldFillLevel);
-  const cranePosition = useSimStore((s) => s.cranePosition);
+  const isMoldPourComplete = useSimStore((s) => s.singleMoldFillLevel >= 0.90);
+  const isReturnedToStandby = useSimStore(
+    (s) => Math.hypot(s.cranePosition[0] - 4.0, s.cranePosition[2] - 0.0) <= 1.25
+  );
   const ladleTiltDeg = useSimStore((s) => s.ladleTiltDeg);
   const setLadleTiltDeg = useSimStore((s) => s.setLadleTiltDeg);
   const setIsLadleControlOpen = useSimStore((s) => s.setIsLadleControlOpen);
   const isLite = performanceProfile === 'lite';
-
-  const isMoldPourComplete = singleMoldFillLevel >= 0.90;
-  const isReturnedToStandby = Math.hypot(cranePosition[0] - 4.0, cranePosition[2] - 0.0) <= 1.25;
 
   // Authentic industrial dimensions
   const ladleHeight = 0.70;
@@ -259,8 +258,9 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
         ladleStreamRef.current.position.set(0, lipLocalY - streamLength / 2, lipLocalZ);
         ladleStreamRef.current.scale.set(1, streamLength, 1);
 
-        // Transfer molten metal into mold or drain onto floor
-        const pourAmount = safeDelta * 0.10;
+        // Transfer molten metal into mold (~3-4s realistic continuous fill, scaled by ladle tilt angle)
+        const tiltFactor = THREE.MathUtils.clamp(0.45 + ((currentTiltDeg - 26) / 64) * 0.90, 0.45, 1.35);
+        const pourAmount = safeDelta * 0.28 * tiltFactor;
         if (activeMold) {
           if (activeMold.type === 'single') {
             useSimStore.getState().pourToSingleSandMold(pourAmount);
@@ -272,10 +272,10 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
         } else {
           // Pouring on floor: decreases both ladle fraction and mass
           useSimStore.setState((s) => {
-            const currentMass = Math.max(s.sim.ladleMetalMassKg, s.ladleFilledFraction * 160.0);
-            const transferKg = Math.min(currentMass, pourAmount * 100.0);
+            const currentMass = Math.max(s.sim.ladleMetalMassKg, s.ladleFilledFraction * 200.0);
+            const transferKg = Math.min(currentMass, pourAmount * 95.0);
             const newMass = Math.max(0, currentMass - transferKg);
-            const newFrac = Math.max(0, newMass / 160.0);
+            const newFrac = Math.max(0, newMass / 200.0);
             return {
               ladleFilledFraction: newFrac,
               isLadlePouringToMold: false,

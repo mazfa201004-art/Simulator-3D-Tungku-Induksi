@@ -119,7 +119,7 @@ export const Crucible: React.FC<CrucibleProps> = ({
           .getState()
           .setActiveHoverObject(
             st.currentSopStepIndex === 12 || (st.isAlloyVerified && st.chargingStep < 3)
-              ? 'Krusibel Tanur Induksi — Klik untuk Simulasi Pemuatan Bahan 3 Tahap (Adegan 13)'
+              ? 'Krusibel Tanur Induksi - Klik untuk Simulasi Pemuatan Bahan 3 Tahap (Adegan 13)'
               : 'Krusibel Refraktori Tanur (Klik Titik Reticle 3D untuk Pindai)'
           );
       }}

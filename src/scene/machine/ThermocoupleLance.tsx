@@ -27,6 +27,8 @@ interface ThermocoupleLanceProps {
  *   - After 2.0s contact: BEEP! Reading locks onto the exact melt temperature.
  * - Digital display beside the black button shows ONLY the temperature value and °C.
  */
+const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => null;
+
 export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
   position = [0, 0, 0],
   rotation = [0, 0, 0],
@@ -318,6 +320,20 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
   const hasReading = currentTemp !== null && currentTemp > 0;
   const isReadingComplete = hasReading;
 
+  // Prevent held foreground viewmodel meshes from intercepting pointer clicks aimed at Hook 1
+  useEffect(() => {
+    const grp = lanceGroupRef.current;
+    if (!grp) return;
+    grp.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        if (!obj.userData.__restRaycast) {
+          obj.userData.__restRaycast = obj.raycast;
+        }
+        obj.raycast = isLanceHeld ? NOOP_RAYCAST : obj.userData.__restRaycast;
+      }
+    });
+  }, [isLanceHeld]);
+
   return (
     <group position={position} rotation={rotation} name="CYY_W330B_Thermometer_System">
       {/* ========================================================================= */}
@@ -327,20 +343,16 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
         ref={lanceGroupRef}
         name="CYY_W330B_Handheld_Thermometer"
         onClick={(e) => {
+          if (isLanceHeld) return;
           e.stopPropagation();
-          if (!isLanceHeld) {
-            inductionAudio.resume();
-            inductionAudio.playClick();
-            setIsLanceHeld(true);
-          }
+          inductionAudio.resume();
+          inductionAudio.playClick();
+          setIsLanceHeld(true);
         }}
         onPointerOver={() => {
+          if (isLanceHeld) return;
           setHovered(true);
-          setActiveHoverObject(
-            !isLanceHeld
-              ? 'Termometer Celup CYY-W330B (Klik untuk Ambil)'
-              : 'Termometer Celup CYY-W330B (Dipegang - Gunakan Tombol Merah HUD untuk Mencelupkan)'
-          );
+          setActiveHoverObject('Termometer Celup CYY-W330B (Klik untuk Ambil)');
           document.body.style.cursor = 'pointer';
         }}
         onPointerOut={() => {
@@ -566,7 +578,7 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
         <mesh
           position={[0, 0.008, 0.11]}
           rotation={[Math.PI / 2, 0, 0]}
-          raycast={!isLanceHeld ? () => null : undefined}
+          raycast={NOOP_RAYCAST}
         >
           <cylinderGeometry args={[0.018, 0.018, 0.025, 6]} />
           <meshStandardMaterial color="#94a3b8" metalness={0.95} roughness={0.2} />
@@ -575,7 +587,7 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
         <mesh
           position={[0, 0.008, 0.585]}
           rotation={[Math.PI / 2, 0, 0]}
-          raycast={!isLanceHeld ? () => null : undefined}
+          raycast={NOOP_RAYCAST}
         >
           <cylinderGeometry args={[0.009, 0.009, 0.95, 16]} />
           <meshStandardMaterial color="#cbd5e1" metalness={0.94} roughness={0.2} />
@@ -586,7 +598,7 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
         {/* ======================================================================= */}
         <group
           position={[0, 0.008, 1.06]}
-          raycast={!isLanceHeld ? () => null : undefined}
+          raycast={NOOP_RAYCAST}
         >
           <mesh position={[0, 0, 0]}>
             <sphereGeometry args={[0.013, 16, 16]} />

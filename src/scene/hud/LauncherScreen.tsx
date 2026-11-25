@@ -1,6 +1,7 @@
 import React from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { useViewportProfile } from './useViewportProfile';
 
 const LEARNING_OBJECTIVES = [
   {
@@ -31,6 +32,7 @@ export const LauncherScreen: React.FC = () => {
   const setPerformanceProfile = useSimStore((s) => s.setPerformanceProfile);
   const setAboutModalOpen = useSimStore((s) => s.setAboutModalOpen);
   const setTutorialGuideOpen = useSimStore((s) => s.setTutorialGuideOpen);
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
 
   const handleOpenAbout = () => {
     inductionAudio.resume();
@@ -64,24 +66,27 @@ export const LauncherScreen: React.FC = () => {
         display: 'flex',
         flexDirection: 'column',
         overflowY: 'auto',
-        padding:
-          'max(14px, env(safe-area-inset-top, 14px)) max(14px, env(safe-area-inset-right, 14px)) max(14px, env(safe-area-inset-bottom, 14px)) max(14px, env(safe-area-inset-left, 14px))',
+        padding: isShortLandscape
+          ? 'max(6px, env(safe-area-inset-top, 6px)) max(10px, env(safe-area-inset-right, 10px)) max(6px, env(safe-area-inset-bottom, 6px)) max(10px, env(safe-area-inset-left, 10px))'
+          : isCompactPortrait
+            ? 'max(10px, env(safe-area-inset-top, 10px)) max(10px, env(safe-area-inset-right, 10px)) max(10px, env(safe-area-inset-bottom, 10px)) max(10px, env(safe-area-inset-left, 10px))'
+            : 'max(14px, env(safe-area-inset-top, 14px)) max(14px, env(safe-area-inset-right, 14px)) max(14px, env(safe-area-inset-bottom, 14px)) max(14px, env(safe-area-inset-left, 14px))',
         boxSizing: 'border-box',
       }}
     >
       <main
         style={{
-          width: 'min(880px, 100%)',
+          width: isShortLandscape ? 'min(820px, 100%)' : 'min(880px, 100%)',
           margin: 'auto',
           backgroundColor: '#0f172a',
           border: '1.5px solid #334155',
-          borderRadius: '14px',
-          padding: 'clamp(16px, 3vw, 28px)',
+          borderRadius: isMobile ? '10px' : '14px',
+          padding: isShortLandscape ? '10px 14px' : isCompactPortrait ? '12px 14px' : 'clamp(16px, 3vw, 28px)',
           boxSizing: 'border-box',
           boxShadow: '0 22px 56px rgba(0, 0, 0, 0.72)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '18px',
+          gap: isShortLandscape ? '8px' : isCompactPortrait ? '10px' : '18px',
         }}
       >
         {/* Welcome Header & Main Title */}
@@ -89,14 +94,14 @@ export const LauncherScreen: React.FC = () => {
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '8px',
+            gap: isMobile ? '4px' : '8px',
             borderBottom: '1px solid #2b3c57',
-            paddingBottom: '14px',
+            paddingBottom: isMobile ? '8px' : '14px',
           }}
         >
           <div
             style={{
-              fontSize: '12px',
+              fontSize: isMobile ? '10.5px' : '12px',
               fontWeight: 700,
               color: '#7dd3fc',
               letterSpacing: '0.04em',
@@ -109,9 +114,9 @@ export const LauncherScreen: React.FC = () => {
           <h1
             style={{
               margin: 0,
-              fontSize: 'clamp(19px, 2.7vw, 27px)',
+              fontSize: isShortLandscape ? '15.5px' : isCompactPortrait ? '17px' : 'clamp(19px, 2.7vw, 27px)',
               fontWeight: 800,
-              lineHeight: 1.25,
+              lineHeight: 1.24,
               letterSpacing: '-0.015em',
               color: '#ffffff',
             }}
@@ -122,9 +127,9 @@ export const LauncherScreen: React.FC = () => {
           <p
             style={{
               margin: 0,
-              fontSize: '13.5px',
+              fontSize: isMobile ? '11.5px' : '13.5px',
               color: '#cbd5e1',
-              lineHeight: 1.5,
+              lineHeight: isMobile ? 1.38 : 1.5,
             }}
           >
             Fakultas Pendidikan Teknik dan Industri, Universitas Pendidikan Indonesia. Simulasi praktikum virtual berbasis 20 adegan SOP industri dan evaluasi nilai otomatis (KKM 75 poin).
@@ -132,7 +137,7 @@ export const LauncherScreen: React.FC = () => {
         </header>
 
         {/* Learning Objectives Section */}
-        <section aria-labelledby="tujuan-pembelajaran-heading" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <section aria-labelledby="tujuan-pembelajaran-heading" style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '6px' : '10px' }}>
           <div
             style={{
               display: 'flex',
@@ -146,7 +151,7 @@ export const LauncherScreen: React.FC = () => {
               id="tujuan-pembelajaran-heading"
               style={{
                 margin: 0,
-                fontSize: '15px',
+                fontSize: isMobile ? '13px' : '15px',
                 fontWeight: 800,
                 color: '#f8fafc',
                 letterSpacing: '0.01em',
@@ -154,7 +159,7 @@ export const LauncherScreen: React.FC = () => {
             >
               Tujuan Pembelajaran
             </h2>
-            <span style={{ fontSize: '12px', color: '#cbd5e1' }}>
+            <span style={{ fontSize: isMobile ? '10.5px' : '12px', color: '#cbd5e1' }}>
               3 Kompetensi Inti Praktikum
             </span>
           </div>
@@ -162,8 +167,12 @@ export const LauncherScreen: React.FC = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-              gap: '10px',
+              gridTemplateColumns: isShortLandscape
+                ? 'repeat(3, minmax(0, 1fr))'
+                : isCompactPortrait
+                  ? '1fr'
+                  : 'repeat(auto-fit, minmax(230px, 1fr))',
+              gap: isMobile ? '7px' : '10px',
             }}
           >
             {LEARNING_OBJECTIVES.map((obj) => (
@@ -172,21 +181,21 @@ export const LauncherScreen: React.FC = () => {
                 style={{
                   backgroundColor: '#162033',
                   border: '1px solid #2b3c57',
-                  borderRadius: '10px',
-                  padding: '12px 14px',
+                  borderRadius: isMobile ? '8px' : '10px',
+                  padding: isShortLandscape ? '8px 10px' : isCompactPortrait ? '9px 11px' : '12px 14px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '6px',
+                  gap: isMobile ? '4px' : '6px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <span
                     style={{
-                      fontSize: '11px',
+                      fontSize: isMobile ? '10px' : '11px',
                       fontWeight: 800,
                       color: '#0f172a',
                       backgroundColor: obj.accentColor,
-                      padding: '2px 7px',
+                      padding: '2px 6px',
                       borderRadius: '4px',
                       flexShrink: 0,
                     }}
@@ -196,10 +205,10 @@ export const LauncherScreen: React.FC = () => {
                   <h3
                     style={{
                       margin: 0,
-                      fontSize: '13.5px',
+                      fontSize: isMobile ? '12px' : '13.5px',
                       fontWeight: 800,
                       color: '#ffffff',
-                      lineHeight: 1.3,
+                      lineHeight: 1.25,
                     }}
                   >
                     {obj.title}
@@ -208,9 +217,9 @@ export const LauncherScreen: React.FC = () => {
                 <p
                   style={{
                     margin: 0,
-                    fontSize: '12.5px',
+                    fontSize: isShortLandscape ? '10.5px' : isCompactPortrait ? '11.5px' : '12.5px',
                     color: '#cbd5e1',
-                    lineHeight: 1.48,
+                    lineHeight: isMobile ? 1.35 : 1.48,
                   }}
                 >
                   {obj.description}
@@ -226,11 +235,11 @@ export const LauncherScreen: React.FC = () => {
           style={{
             backgroundColor: '#131c2e',
             border: '1px solid #2b3c57',
-            borderRadius: '10px',
-            padding: '12px 14px',
+            borderRadius: isMobile ? '8px' : '10px',
+            padding: isMobile ? '8px 10px' : '12px 14px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '8px',
+            gap: isMobile ? '6px' : '8px',
           }}
         >
           <div
@@ -239,13 +248,13 @@ export const LauncherScreen: React.FC = () => {
               flexWrap: 'wrap',
               justifyContent: 'space-between',
               alignItems: 'center',
-              gap: '6px',
+              gap: '4px',
             }}
           >
-            <span style={{ fontSize: '13px', fontWeight: 800, color: '#f8fafc' }}>
+            <span style={{ fontSize: isMobile ? '12px' : '13px', fontWeight: 800, color: '#f8fafc' }}>
               Pengaturan Grafis Perangkat
             </span>
-            <span style={{ fontSize: '12px', color: '#cbd5e1' }}>
+            <span style={{ fontSize: isMobile ? '10.5px' : '12px', color: '#cbd5e1' }}>
               Dapat diubah kembali dari bar atas saat simulasi berjalan
             </span>
           </div>
@@ -253,8 +262,12 @@ export const LauncherScreen: React.FC = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-              gap: '10px',
+              gridTemplateColumns: isShortLandscape
+                ? 'repeat(2, minmax(0, 1fr))'
+                : isCompactPortrait
+                  ? '1fr'
+                  : 'repeat(auto-fit, minmax(230px, 1fr))',
+              gap: isMobile ? '7px' : '10px',
             }}
           >
             <button
@@ -262,9 +275,9 @@ export const LauncherScreen: React.FC = () => {
               aria-pressed={performanceProfile === 'lite'}
               onClick={() => handleSelectProfile('lite')}
               style={{
-                minHeight: '52px',
+                minHeight: isMobile ? '42px' : '52px',
                 textAlign: 'left',
-                padding: '10px 12px',
+                padding: isMobile ? '7px 10px' : '10px 12px',
                 borderRadius: '8px',
                 cursor: 'pointer',
                 backgroundColor: performanceProfile === 'lite' ? '#0c4a6e' : '#162033',
@@ -272,13 +285,13 @@ export const LauncherScreen: React.FC = () => {
                 color: '#f8fafc',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '3px',
+                gap: '2px',
               }}
             >
-              <span style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff' }}>
+              <span style={{ fontSize: isMobile ? '12px' : '13px', fontWeight: 800, color: '#ffffff' }}>
                 Mode Ringan (Direkomendasikan untuk HP)
               </span>
-              <span style={{ fontSize: '12px', color: '#cbd5e1', lineHeight: 1.35 }}>
+              <span style={{ fontSize: isMobile ? '11px' : '12px', color: '#cbd5e1', lineHeight: 1.3 }}>
                 Ringan, fokus peralatan peleburan inti dan 1 cetakan pasir agar stabil 60 FPS.
               </span>
             </button>
@@ -288,9 +301,9 @@ export const LauncherScreen: React.FC = () => {
               aria-pressed={performanceProfile === 'ultra'}
               onClick={() => handleSelectProfile('ultra')}
               style={{
-                minHeight: '52px',
+                minHeight: isMobile ? '42px' : '52px',
                 textAlign: 'left',
-                padding: '10px 12px',
+                padding: isMobile ? '7px 10px' : '10px 12px',
                 borderRadius: '8px',
                 cursor: 'pointer',
                 backgroundColor: performanceProfile === 'ultra' ? '#1e3a8a' : '#162033',
@@ -298,13 +311,13 @@ export const LauncherScreen: React.FC = () => {
                 color: '#f8fafc',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '3px',
+                gap: '2px',
               }}
             >
-              <span style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff' }}>
+              <span style={{ fontSize: isMobile ? '12px' : '13px', fontWeight: 800, color: '#ffffff' }}>
                 Mode Lengkap (Direkomendasikan untuk PC)
               </span>
-              <span style={{ fontSize: '12px', color: '#cbd5e1', lineHeight: 1.35 }}>
+              <span style={{ fontSize: isMobile ? '11px' : '12px', color: '#cbd5e1', lineHeight: 1.3 }}>
                 Gedung bengkel 24x24m lengkap dengan dinding, kipas ventilasi, dan efek pencahayaan.
               </span>
             </button>
@@ -318,27 +331,27 @@ export const LauncherScreen: React.FC = () => {
             flexWrap: 'wrap',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '10px',
+            gap: isMobile ? '8px' : '10px',
             borderTop: '1px solid #2b3c57',
-            paddingTop: '14px',
+            paddingTop: isMobile ? '8px' : '14px',
           }}
         >
-          <div style={{ fontSize: '12.5px', color: '#cbd5e1', lineHeight: 1.45, flex: '1 1 240px' }}>
+          <div style={{ fontSize: isMobile ? '11px' : '12.5px', color: '#cbd5e1', lineHeight: 1.4, flex: '1 1 200px' }}>
             Tekan <strong style={{ color: '#ffffff' }}>Lanjutkan</strong> untuk melihat petunjuk bergambar fitur simulator sebelum masuk ke area kerja.
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: isMobile ? '8px' : '10px' }}>
             <button
               type="button"
               onClick={handleOpenAbout}
               style={{
-                minHeight: '44px',
-                padding: '0 18px',
+                minHeight: isMobile ? '38px' : '44px',
+                padding: isMobile ? '0 14px' : '0 18px',
                 borderRadius: '8px',
                 backgroundColor: '#1e293b',
                 border: '1.5px solid #64748b',
                 color: '#f8fafc',
-                fontSize: '14px',
+                fontSize: isMobile ? '12.5px' : '14px',
                 fontWeight: 700,
                 cursor: 'pointer',
               }}
@@ -350,13 +363,13 @@ export const LauncherScreen: React.FC = () => {
               type="button"
               onClick={handleContinueToGuide}
               style={{
-                minHeight: '44px',
-                padding: '0 24px',
+                minHeight: isMobile ? '38px' : '44px',
+                padding: isMobile ? '0 18px' : '0 24px',
                 borderRadius: '8px',
                 backgroundColor: '#0369a1',
                 border: '1.5px solid #38bdf8',
                 color: '#ffffff',
-                fontSize: '14px',
+                fontSize: isMobile ? '12.5px' : '14px',
                 fontWeight: 800,
                 cursor: 'pointer',
               }}

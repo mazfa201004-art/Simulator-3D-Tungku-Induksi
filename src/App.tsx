@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useState, useEffect } from 'react';
+import React, { Suspense, useCallback } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { MainScene } from './scene/MainScene';
 import { CanvasLoader } from './scene/CanvasLoader';
@@ -6,6 +6,7 @@ import { SimulationHUD } from './scene/hud/SimulationHUD';
 import { LauncherScreen } from './scene/hud/LauncherScreen';
 import { TutorialGuideModal } from './scene/hud/TutorialGuideModal';
 import { AboutUsModal } from './scene/hud/AboutUsModal';
+import { useViewportProfile } from './scene/hud/useViewportProfile';
 import { inductionAudio } from './scene/fx/InductionAudio';
 import { useSimStore } from './store/useSimStore';
 
@@ -17,20 +18,7 @@ export const App: React.FC = () => {
   const isAppLaunched = useSimStore((s) => s.isAppLaunched);
   const performanceProfile = useSimStore((s) => s.performanceProfile);
   const isLite = performanceProfile === 'lite';
-
-  // Responsive device & orientation detection
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.innerWidth <= 768 || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  });
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768 || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const { isMobile } = useViewportProfile();
 
   // Resume Web Audio upon first canvas interaction
   const handleCanvasInteraction = useCallback(() => {
@@ -40,8 +28,8 @@ export const App: React.FC = () => {
   const bgColor = isLite ? '#0b0f19' : '#070b14';
 
   // Adaptive device pixel ratio:
-  // On mobile devices, cap DPR to 0.75 - 0.85 to prevent GPU fillrate starvation on FHD+ screens
-  const targetDpr = isMobile ? 0.8 : (isLite ? 1.0 : [1.0, 1.5] as [number, number]);
+  // On mobile devices, cap DPR to 0.75 to keep frame pacing smooth during crane movement
+  const targetDpr = isMobile ? 0.75 : (isLite ? 1.0 : [1.0, 1.5] as [number, number]);
 
   return (
     <div

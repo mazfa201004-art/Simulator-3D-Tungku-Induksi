@@ -19,30 +19,17 @@ import { AparInspectionModal } from './AparInspectionModal';
 import { ScrapSortingModal } from './ScrapSortingModal';
 import { SequentialChargingModal } from './SequentialChargingModal';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
+import { useViewportProfile } from './useViewportProfile';
 
 export const SimulationHUD: React.FC = () => {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeTab, setActiveTab] = useState<'telemetry' | 'education' | 'materials'>('telemetry');
 
-  // Comprehensive mobile viewport & orientation detection (Mobile portrait & landscape)
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const isNarrow = window.innerWidth <= 840;
-    const isShortLandscape = window.innerHeight <= 520 && window.innerWidth <= 960;
-    const isTouch = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    return isNarrow || isShortLandscape || isTouch;
-  });
-
-  useEffect(() => {
-    const handleResize = () => {
-      const isNarrow = window.innerWidth <= 840;
-      const isShortLandscape = window.innerHeight <= 520 && window.innerWidth <= 960;
-      const isTouch = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      setIsMobile(isNarrow || isShortLandscape || isTouch);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const { isMobile, isShortLandscape } = useViewportProfile();
+  const topBtnHeight = isShortLandscape ? '30px' : isMobile ? '34px' : '30px';
+  const topBtnPad = isMobile ? '0 7px' : '0 8px';
+  const topBtnFont = isMobile ? '10px' : '10.5px';
+  const dockBtnMinH = isShortLandscape ? '34px' : '40px';
 
   // Store state
   const sim = useSimStore((s) => s.sim);
@@ -55,6 +42,7 @@ export const SimulationHUD: React.FC = () => {
   const currentSopStepIndex = useSimStore((s) => s.currentSopStepIndex);
   const isLanceHeld = useSimStore((s) => s.isLanceHeld);
   const setIsLanceHeld = useSimStore((s) => s.setIsLanceHeld);
+  const returnLanceToRack = useSimStore((s) => s.returnLanceToRack);
   const heldTool = useSimStore((s) => s.heldTool);
   const setHeldTool = useSimStore((s) => s.setHeldTool);
   const isShovelFilled = useSimStore((s) => s.isShovelFilled);
@@ -88,6 +76,9 @@ export const SimulationHUD: React.FC = () => {
   const setPerformanceProfile = useSimStore((s) => s.setPerformanceProfile);
   const setTutorialGuideOpen = useSimStore((s) => s.setTutorialGuideOpen);
   const setAboutModalOpen = useSimStore((s) => s.setAboutModalOpen);
+  const interlockFaultReason = useSimStore((s) => s.interlockFaultReason);
+  const sopViolationAlert = useSimStore((s) => s.sopViolationAlert);
+  const clearSopViolation = useSimStore((s) => s.clearSopViolation);
 
   // Storyboard Practicum States & Actions
   const jobOrder = useSimStore((s) => s.jobOrder);
@@ -247,7 +238,7 @@ export const SimulationHUD: React.FC = () => {
         flexDirection: 'column',
         justifyContent: 'space-between',
         padding: isMobile
-          ? 'max(6px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 6px max(8px, env(safe-area-inset-left, 0px))'
+          ? 'max(4px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) 4px max(6px, env(safe-area-inset-left, 0px))'
           : '16px',
         boxSizing: 'border-box',
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -260,7 +251,7 @@ export const SimulationHUD: React.FC = () => {
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: isMobile ? '6px' : '8px',
+          gap: isMobile ? '4px' : '8px',
           width: '100%',
           pointerEvents: 'none',
           zIndex: 98,
@@ -269,15 +260,15 @@ export const SimulationHUD: React.FC = () => {
       <header
         style={{
           display: 'flex',
-          flexDirection: isMobile ? 'column' : 'row',
+          flexDirection: isMobile && !isShortLandscape ? 'column' : 'row',
           justifyContent: 'space-between',
-          alignItems: isMobile ? 'stretch' : 'center',
-          gap: isMobile ? '8px' : '12px',
+          alignItems: isMobile && !isShortLandscape ? 'stretch' : 'center',
+          gap: isMobile ? '5px' : '8px',
           background: 'rgba(15, 23, 42, 0.96)',
           backdropFilter: isMobile ? 'none' : 'blur(16px)',
           border: '1px solid rgba(51, 65, 85, 0.75)',
-          borderRadius: '10px',
-          padding: isMobile ? '8px 10px' : '6px 16px',
+          borderRadius: isMobile ? '8px' : '10px',
+          padding: isShortLandscape ? '3px 8px' : isMobile ? '4px 8px' : '5px 12px',
           color: '#f8fafc',
           boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
           pointerEvents: 'auto',
@@ -288,8 +279,8 @@ export const SimulationHUD: React.FC = () => {
         }}
       >
         {/* Top/Left Branding & Status Row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: isMobile ? '6px' : '8px', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '5px' : '7px' }}>
             <div
               style={{
                 width: '8px',
@@ -302,19 +293,19 @@ export const SimulationHUD: React.FC = () => {
             <div>
               <div
                 style={{
-                  fontSize: isMobile ? '11px' : '13px',
+                  fontSize: isShortLandscape ? '10px' : isMobile ? '10.5px' : '12px',
                   fontWeight: 800,
-                  letterSpacing: '0.03em',
+                  letterSpacing: '0.02em',
                   color: '#f8fafc',
                   whiteSpace: 'nowrap',
                   lineHeight: 1.15,
                 }}
               >
-                SIMULATOR TANUR INDUKSI • 500 KG
+                {isMobile ? 'TANUR INDUKSI 500KG' : 'TANUR INDUKSI 500 KG'}
               </div>
               {!isMobile && (
-                <div style={{ fontSize: '10px', color: '#94a3b8', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>
-                  Simulator Peleburan Logam 3D
+                <div style={{ fontSize: '9.5px', color: '#94a3b8', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>
+                  Peleburan Logam 3D
                 </div>
               )}
             </div>
@@ -323,16 +314,16 @@ export const SimulationHUD: React.FC = () => {
           {/* Status Badge in Header */}
           <div
             style={{
-              height: isMobile ? '28px' : '32px',
+              height: isMobile ? '22px' : '28px',
               boxSizing: 'border-box',
               backgroundColor: statusBadge.bg,
               color: statusBadge.color,
               border: `1px solid ${statusBadge.color}50`,
-              padding: isMobile ? '0 8px' : '0 10px',
+              padding: isMobile ? '0 6px' : '0 8px',
               borderRadius: '6px',
-              fontSize: isMobile ? '10px' : '11px',
+              fontSize: isMobile ? '9.5px' : '10.5px',
               fontWeight: 800,
-              letterSpacing: '0.03em',
+              letterSpacing: '0.02em',
               display: 'inline-flex',
               alignItems: 'center',
               whiteSpace: 'nowrap',
@@ -349,14 +340,16 @@ export const SimulationHUD: React.FC = () => {
             alignItems: 'center',
             flexWrap: isMobile ? 'nowrap' : 'wrap',
             justifyContent: isMobile ? 'flex-start' : 'flex-end',
-            gap: isMobile ? '8px' : '6px',
+            gap: isMobile ? '4px' : '5px',
             whiteSpace: 'nowrap',
             overflowX: isMobile ? 'auto' : 'visible',
             WebkitOverflowScrolling: 'touch',
             scrollbarWidth: 'none',
             msOverflowStyle: 'none',
-            paddingBottom: isMobile ? '2px' : '0',
-            width: isMobile ? '100%' : 'auto',
+            paddingBottom: '0',
+            width: isMobile && !isShortLandscape ? '100%' : 'auto',
+            flex: isShortLandscape ? '1 1 auto' : undefined,
+            minWidth: 0,
           }}
         >
           {/* 1. Mode SOP Checklist Toggle Button */}
@@ -366,19 +359,19 @@ export const SimulationHUD: React.FC = () => {
               toggleSopMode();
             }}
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: isSopMode ? 'rgba(16, 185, 129, 0.35)' : 'rgba(30, 41, 59, 0.85)',
               border: `1.5px solid ${isSopMode ? '#10b981' : 'rgba(71, 85, 105, 0.7)'}`,
               color: isSopMode ? '#4ade80' : '#f8fafc',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
+              padding: topBtnPad,
+              borderRadius: '7px',
               cursor: 'pointer',
-              fontSize: isMobile ? '12px' : '11px',
+              fontSize: topBtnFont,
               fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               flexShrink: 0,
               whiteSpace: 'nowrap',
               boxShadow: isSopMode ? '0 0 10px rgba(16, 185, 129, 0.25)' : 'none',
@@ -387,17 +380,17 @@ export const SimulationHUD: React.FC = () => {
           >
             <span
               style={{
-                fontSize: '10px',
+                fontSize: isMobile ? '9px' : '10px',
                 fontWeight: 800,
                 color: '#fff',
                 background: '#059669',
-                padding: '2px 5px',
+                padding: '1px 4px',
                 borderRadius: '4px',
               }}
             >
               TAHAP {currentSopStepIndex + 1}/{SOP_STEPS.length}
             </span>
-            <span>Panduan Praktikum</span>
+            <span>{isMobile ? 'SOP' : 'Panduan'}</span>
           </button>
 
           {/* 2. Performance Profile Toggle: Mode Ringan vs Mode Lengkap */}
@@ -409,19 +402,19 @@ export const SimulationHUD: React.FC = () => {
               setPerformanceProfile(nextProfile);
             }}
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: performanceProfile === 'lite' ? 'rgba(14, 116, 144, 0.45)' : 'rgba(30, 41, 59, 0.85)',
               border: `1.5px solid ${performanceProfile === 'lite' ? '#06b6d4' : 'rgba(71, 85, 105, 0.7)'}`,
               color: performanceProfile === 'lite' ? '#67e8f9' : '#f8fafc',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
+              padding: topBtnPad,
+              borderRadius: '7px',
               cursor: 'pointer',
-              fontSize: isMobile ? '12px' : '11px',
+              fontSize: topBtnFont,
               fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               flexShrink: 0,
               whiteSpace: 'nowrap',
             }}
@@ -433,17 +426,17 @@ export const SimulationHUD: React.FC = () => {
           >
             <span
               style={{
-                fontSize: '10px',
+                fontSize: isMobile ? '9px' : '10px',
                 fontWeight: 800,
                 color: '#fff',
                 background: performanceProfile === 'lite' ? '#0891b2' : '#475569',
-                padding: '2px 5px',
+                padding: '1px 4px',
                 borderRadius: '4px',
               }}
             >
               GRAFIS
             </span>
-            <span>{performanceProfile === 'lite' ? 'Ringan (HP)' : 'Lengkap'}</span>
+            <span>{performanceProfile === 'lite' ? 'Ringan' : 'Lengkap'}</span>
           </button>
 
           {/* 3. Student Report Card Evaluation Button */}
@@ -454,25 +447,25 @@ export const SimulationHUD: React.FC = () => {
               setReportCardOpen(true);
             }}
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.35) 0%, rgba(5, 150, 105, 0.45) 100%)',
               border: '1.5px solid rgba(52, 211, 153, 0.7)',
               color: '#34d399',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
+              padding: topBtnPad,
+              borderRadius: '7px',
               cursor: 'pointer',
-              fontSize: isMobile ? '12px' : '11px',
+              fontSize: topBtnFont,
               fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               flexShrink: 0,
               whiteSpace: 'nowrap',
             }}
             title="Buka Kartu Hasil Evaluasi Praktikum Siswa (Rapor 100 Poin)"
           >
-            <span>RAPOR EVALUASI</span>
+            <span>{isMobile ? 'RAPOR' : 'Rapor'}</span>
           </button>
 
           {/* 4. Active Job Order Ticket Button */}
@@ -483,19 +476,19 @@ export const SimulationHUD: React.FC = () => {
               setJobOrderModalOpen(true);
             }}
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: 'rgba(2, 132, 199, 0.35)',
               border: '1.5px solid rgba(56, 189, 248, 0.7)',
               color: '#38bdf8',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
+              padding: topBtnPad,
+              borderRadius: '7px',
               cursor: 'pointer',
-              fontSize: isMobile ? '12px' : '11px',
+              fontSize: topBtnFont,
               fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               flexShrink: 0,
               whiteSpace: 'nowrap',
             }}
@@ -503,34 +496,34 @@ export const SimulationHUD: React.FC = () => {
           >
             <span
               style={{
-                fontSize: '10px',
+                fontSize: isMobile ? '9px' : '10px',
                 fontWeight: 800,
                 background: '#0284c7',
                 color: '#fff',
-                padding: '2px 5px',
+                padding: '1px 4px',
                 borderRadius: '4px',
               }}
             >
               ORDER
             </span>
-            <span>{JOB_ORDER_PRESETS[jobOrder]?.productName || 'Job Order'}</span>
+            <span>{JOB_ORDER_PRESETS[jobOrder]?.id?.replace('_', ' ') || 'Job Order'}</span>
           </button>
 
           {/* 5. Read-Only Power Telemetry Indicator (Panel modal only opens from the 3D Cabinet buttons) */}
           <div
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: potensioKw > 0 ? 'rgba(234, 88, 12, 0.35)' : 'rgba(15, 23, 42, 0.85)',
               border: `1.5px solid ${potensioKw > 0 ? '#f97316' : 'rgba(71, 85, 105, 0.7)'}`,
               color: potensioKw > 0 ? '#fdba74' : '#cbd5e1',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
-              fontSize: isMobile ? '12px' : '11px',
+              padding: topBtnPad,
+              borderRadius: '7px',
+              fontSize: topBtnFont,
               fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               flexShrink: 0,
               whiteSpace: 'nowrap',
             }}
@@ -542,18 +535,18 @@ export const SimulationHUD: React.FC = () => {
           {/* 6. Quick Water Pressure Gauge */}
           <div
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: 'rgba(15, 23, 42, 0.85)',
               border: `1.5px solid ${waterPressureBar >= 2.5 ? 'rgba(74, 222, 128, 0.5)' : 'rgba(239, 68, 68, 0.5)'}`,
               color: waterPressureBar >= 2.5 ? '#4ade80' : '#f87171',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
-              fontSize: isMobile ? '12px' : '11px',
+              padding: topBtnPad,
+              borderRadius: '7px',
+              fontSize: topBtnFont,
               fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
               flexShrink: 0,
               whiteSpace: 'nowrap',
             }}
@@ -561,8 +554,8 @@ export const SimulationHUD: React.FC = () => {
           >
             <span
               style={{
-                width: '8px',
-                height: '8px',
+                width: '7px',
+                height: '7px',
                 borderRadius: '50%',
                 background: waterPressureBar >= 2.5 ? '#10b981' : '#ef4444',
               }}
@@ -574,15 +567,15 @@ export const SimulationHUD: React.FC = () => {
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: isCollapsed ? 'rgba(2, 132, 199, 0.35)' : 'rgba(30, 41, 59, 0.85)',
               border: '1.5px solid rgba(71, 85, 105, 0.7)',
               color: isCollapsed ? '#38bdf8' : '#cbd5e1',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
+              padding: topBtnPad,
+              borderRadius: '7px',
               cursor: 'pointer',
-              fontSize: isMobile ? '12px' : '11px',
+              fontSize: topBtnFont,
               fontWeight: 700,
               display: 'inline-flex',
               alignItems: 'center',
@@ -590,7 +583,7 @@ export const SimulationHUD: React.FC = () => {
               whiteSpace: 'nowrap',
             }}
           >
-            {isCollapsed ? 'Buka Telemetri' : 'Tutup Telemetri'}
+            {isCollapsed ? 'Telemetri' : 'Tutup'}
           </button>
 
           {/* 8. Reopen Illustrated Simulator Guide Button */}
@@ -602,15 +595,15 @@ export const SimulationHUD: React.FC = () => {
               setTutorialGuideOpen(true);
             }}
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: 'rgba(15, 23, 42, 0.9)',
               border: '1.5px solid rgba(56, 189, 248, 0.65)',
               color: '#7dd3fc',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
+              padding: topBtnPad,
+              borderRadius: '7px',
               cursor: 'pointer',
-              fontSize: isMobile ? '12px' : '11px',
+              fontSize: topBtnFont,
               fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
@@ -631,15 +624,15 @@ export const SimulationHUD: React.FC = () => {
               setAboutModalOpen(true);
             }}
             style={{
-              height: isMobile ? '44px' : '32px',
-              minHeight: isMobile ? '44px' : '32px',
+              height: topBtnHeight,
+              minHeight: topBtnHeight,
               background: 'rgba(15, 23, 42, 0.9)',
               border: '1.5px solid rgba(148, 163, 184, 0.5)',
               color: '#e2e8f0',
-              padding: isMobile ? '0 12px' : '0 10px',
-              borderRadius: '8px',
+              padding: topBtnPad,
+              borderRadius: '7px',
               cursor: 'pointer',
-              fontSize: isMobile ? '12px' : '11px',
+              fontSize: topBtnFont,
               fontWeight: 700,
               display: 'inline-flex',
               alignItems: 'center',
@@ -648,7 +641,7 @@ export const SimulationHUD: React.FC = () => {
             }}
             title="Tentang Pengembang dan Dosen Pembimbing"
           >
-            Tentang Kami
+            {isMobile ? 'Info' : 'Tentang Kami'}
           </button>
         </div>
       </header>
@@ -662,37 +655,35 @@ export const SimulationHUD: React.FC = () => {
             width: isMobile ? '100%' : 'auto',
             maxWidth: '680px',
             background: 'linear-gradient(90deg, rgba(127, 29, 29, 0.96) 0%, rgba(185, 28, 28, 0.96) 50%, rgba(127, 29, 29, 0.96) 100%)',
-            border: '2px solid #facc15',
-            borderRadius: '10px',
-            padding: isMobile ? '6px 10px' : '8px 16px',
+            border: isMobile ? '1.5px solid #facc15' : '2px solid #facc15',
+            borderRadius: isMobile ? '8px' : '10px',
+            padding: isMobile ? '4px 8px' : '8px 16px',
             color: '#ffffff',
-            boxShadow: '0 8px 28px rgba(220, 38, 38, 0.65)',
+            boxShadow: '0 6px 20px rgba(220, 38, 38, 0.55)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: isMobile ? '8px' : '14px',
+            gap: isMobile ? '6px' : '14px',
             boxSizing: 'border-box',
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/* Left: High-Visibility Hazard Triangle SVG Logo + Danger Message */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '8px' : '12px', minWidth: 0 }}>
-            {/* Crisp Industrial K3 Hazard Triangle Logo */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '12px', minWidth: 0 }}>
             <div
               style={{
-                width: isMobile ? '34px' : '40px',
-                height: isMobile ? '34px' : '40px',
-                borderRadius: '8px',
+                width: isMobile ? '24px' : '40px',
+                height: isMobile ? '24px' : '40px',
+                borderRadius: '6px',
                 background: '#450a0a',
                 border: '1.5px solid #facc15',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                boxShadow: '0 0 12px rgba(250, 204, 21, 0.45)',
               }}
             >
-              <svg width={isMobile ? '22' : '26'} height={isMobile ? '22' : '26'} viewBox="0 0 24 24" fill="none">
+              <svg width={isMobile ? '15' : '26'} height={isMobile ? '15' : '26'} viewBox="0 0 24 24" fill="none">
                 <path
                   d="M12 2L1 21H23L12 2Z"
                   fill="#facc15"
@@ -722,38 +713,40 @@ export const SimulationHUD: React.FC = () => {
                     fontWeight: 900,
                     padding: '1px 5px',
                     borderRadius: '3px',
-                    letterSpacing: '0.05em',
+                    letterSpacing: '0.04em',
                   }}
                 >
-                  DANGER • PERINGATAN K3
+                  DANGER K3
                 </span>
                 <span
                   style={{
-                    fontSize: isMobile ? '10.5px' : '12px',
+                    fontSize: isMobile ? '10px' : '12px',
                     fontWeight: 900,
                     color: '#fef08a',
-                    letterSpacing: '0.02em',
                   }}
                 >
-                  APD BELUM LENGKAP ({equippedApdCount}/5 TERPAKAI)
+                  APD BELUM LENGKAP ({equippedApdCount}/5)
                 </span>
               </div>
-              <div
-                style={{
-                  fontSize: isMobile ? '9.5px' : '11px',
-                  color: '#fecaca',
-                  fontWeight: 600,
-                  marginTop: '2px',
-                  whiteSpace: isMobile ? 'normal' : 'nowrap',
-                  lineHeight: 1.25,
-                }}
-              >
-                Klik item di Rak Pojok APD: <strong style={{ color: '#ffffff' }}>{missingApdList.join(', ')}</strong>
-              </div>
+              {!isShortLandscape && (
+                <div
+                  style={{
+                    fontSize: isMobile ? '9px' : '11px',
+                    color: '#fecaca',
+                    fontWeight: 600,
+                    marginTop: '1px',
+                    whiteSpace: isMobile ? 'nowrap' : 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    lineHeight: 1.25,
+                  }}
+                >
+                  Klik item di Rak Pojok APD: <strong style={{ color: '#ffffff' }}>{missingApdList.join(', ')}</strong>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Right Quick Action: Focus Camera to PPE Rack or Proceed */}
           {cameraPreset !== 'ppe-rack' && (
             <button
               onClick={() => {
@@ -762,8 +755,8 @@ export const SimulationHUD: React.FC = () => {
                 setCameraPreset('ppe-rack');
               }}
               style={{
-                minHeight: '34px',
-                padding: isMobile ? '4px 8px' : '6px 12px',
+                minHeight: isMobile ? '30px' : '34px',
+                padding: isMobile ? '3px 8px' : '6px 12px',
                 borderRadius: '6px',
                 background: '#facc15',
                 border: '1px solid #fef08a',
@@ -778,6 +771,222 @@ export const SimulationHUD: React.FC = () => {
               Ke Pojok APD
             </button>
           )}
+        </div>
+      )}
+
+      {/* Interlock / Water Pump Safety Alert Strip */}
+      {(sim.waterTripFault || (interlockFaultReason && !emergencyTripped)) && (
+        <div
+          style={{
+            margin: '0 auto',
+            pointerEvents: 'auto',
+            width: isMobile ? '100%' : 'auto',
+            maxWidth: '680px',
+            background: 'rgba(127, 29, 29, 0.95)',
+            border: '1.5px solid #f87171',
+            borderRadius: '8px',
+            padding: isMobile ? '4px 8px' : '6px 12px',
+            color: '#fef2f2',
+            fontSize: isMobile ? '10px' : '11.5px',
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            boxSizing: 'border-box',
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span>
+            {interlockFaultReason ||
+              'PROTEKSI AIR PENDINGIN: Pompa Cooling mati saat daya menyala. Nyalakan Pompa di dinding lalu tekan RESET.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              inductionAudio.resume();
+              inductionAudio.playClick();
+              resetEmergencyStop();
+            }}
+            style={{
+              minHeight: isMobile ? '28px' : '32px',
+              padding: '3px 10px',
+              borderRadius: '6px',
+              background: '#ffffff',
+              color: '#991b1b',
+              border: 'none',
+              fontSize: isMobile ? '10px' : '11px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            RESET
+          </button>
+        </div>
+      )}
+
+      {/* Fixed High-Priority DANGER SOP Violation Overlay (Floats cleanly above all modals) */}
+      {sopViolationAlert && (
+        <div
+          role="alertdialog"
+          aria-live="assertive"
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            top: isMobile ? 'calc(10px + env(safe-area-inset-top, 0px))' : '68px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: isMobile ? 'min(94vw, 440px)' : 'min(92vw, 560px)',
+            zIndex: 10050,
+            pointerEvents: 'auto',
+            background: 'linear-gradient(135deg, rgba(127, 29, 29, 0.98) 0%, rgba(185, 28, 28, 0.98) 55%, rgba(127, 29, 29, 0.98) 100%)',
+            border: '2px solid #facc15',
+            borderRadius: isMobile ? '10px' : '12px',
+            padding: isMobile ? '10px 12px' : '14px 16px',
+            color: '#ffffff',
+            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.78), 0 0 0 3px rgba(250, 204, 21, 0.25)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: isMobile ? '8px' : '10px',
+            boxSizing: 'border-box',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: isMobile ? '8px' : '12px' }}>
+            <div
+              style={{
+                width: isMobile ? '34px' : '42px',
+                height: isMobile ? '34px' : '42px',
+                borderRadius: '8px',
+                background: '#450a0a',
+                border: '2px solid #facc15',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <svg width={isMobile ? '20' : '24'} height={isMobile ? '20' : '24'} viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 2L1 21H23L12 2Z"
+                  fill="#facc15"
+                  stroke="#090d16"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+                <path d="M12 9V14" stroke="#090d16" strokeWidth="2.4" strokeLinecap="round" />
+                <circle cx="12" cy="17.5" r="1.3" fill="#090d16" />
+              </svg>
+            </div>
+
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    background: '#facc15',
+                    color: '#090d16',
+                    fontSize: isMobile ? '9.5px' : '10.5px',
+                    fontWeight: 900,
+                    padding: '2px 6px',
+                    borderRadius: '4px',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  DANGER SOP
+                </span>
+                <span
+                  style={{
+                    fontSize: isMobile ? '11px' : '12.5px',
+                    fontWeight: 900,
+                    color: '#fef08a',
+                  }}
+                >
+                  TAHAP {sopViolationAlert.missedStepNumber}/20 TERLEWAT
+                </span>
+              </div>
+              <div
+                style={{
+                  fontSize: isMobile ? '11px' : '12.5px',
+                  fontWeight: 800,
+                  color: '#ffffff',
+                  marginTop: '3px',
+                  lineHeight: 1.3,
+                }}
+              >
+                {sopViolationAlert.missedStepTitle}
+              </div>
+              <div
+                style={{
+                  fontSize: isMobile ? '10px' : '11.5px',
+                  color: '#fee2e2',
+                  lineHeight: 1.4,
+                  marginTop: '3px',
+                }}
+              >
+                {sopViolationAlert.message}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                inductionAudio.resume();
+                inductionAudio.playClick();
+                useSimStore.setState({
+                  isCabinetPanelModalOpen: false,
+                  isMeltingJobSheetOpen: false,
+                  isScrapSortingModalOpen: false,
+                  isSequentialChargingModalOpen: false,
+                  isInspectionModalOpen: false,
+                  isJobOrderModalOpen: false,
+                  isAparModalOpen: false,
+                  isCoagulantModalOpen: false,
+                  isHeatModalOpen: false,
+                  isSopMode: true,
+                  isSopPanelOpen: true,
+                  currentSopStepIndex: Math.max(0, sopViolationAlert.missedStepNumber - 1),
+                });
+                setCameraPreset(sopViolationAlert.targetPreset);
+                clearSopViolation();
+              }}
+              style={{
+                minHeight: isMobile ? '34px' : '38px',
+                padding: isMobile ? '5px 10px' : '6px 14px',
+                borderRadius: '7px',
+                background: '#facc15',
+                border: '1px solid #fef08a',
+                color: '#090d16',
+                fontSize: isMobile ? '10.5px' : '11.5px',
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              Ke Lokasi Tahap {sopViolationAlert.missedStepNumber}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                inductionAudio.resume();
+                inductionAudio.playClick();
+                clearSopViolation();
+              }}
+              style={{
+                minHeight: isMobile ? '34px' : '38px',
+                padding: isMobile ? '5px 10px' : '6px 12px',
+                borderRadius: '7px',
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1px solid #fca5a5',
+                color: '#fecaca',
+                fontSize: isMobile ? '10.5px' : '11.5px',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              Tutup
+            </button>
+          </div>
         </div>
       )}
 
@@ -895,25 +1104,25 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={isMobile ? {
             position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            width: '100%',
-            maxHeight: '68vh',
-            zIndex: 85,
-            borderTopLeftRadius: '16px',
-            borderTopRightRadius: '16px',
+            bottom: isShortLandscape ? '52px' : '64px',
+            left: isShortLandscape ? 'auto' : 0,
+            right: isShortLandscape ? '8px' : 0,
+            width: isShortLandscape ? 'min(480px, calc(100vw - 110px))' : '100%',
+            maxHeight: isShortLandscape ? 'calc(100dvh - 142px)' : '56dvh',
+            zIndex: 120,
+            borderRadius: isShortLandscape ? '12px' : '14px 14px 0 0',
             background: 'rgba(15, 23, 42, 0.96)',
-            backdropFilter: 'blur(16px)',
+            backdropFilter: 'none',
             border: '1px solid rgba(51, 65, 85, 0.8)',
-            borderBottom: 'none',
-            padding: '16px',
+            borderBottom: isShortLandscape ? '1px solid rgba(51, 65, 85, 0.8)' : 'none',
+            padding: isShortLandscape ? '10px 12px' : '12px 14px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px',
+            gap: '8px',
             overflowY: 'auto',
             boxShadow: '0 -10px 40px rgba(0, 0, 0, 0.7)',
             pointerEvents: 'auto',
+            boxSizing: 'border-box',
           } : {
             display: 'flex',
             justifyContent: 'space-between',
@@ -949,18 +1158,18 @@ export const SimulationHUD: React.FC = () => {
             }}
           >
             {isMobile && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #334155', paddingBottom: '8px' }}>
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#38bdf8' }}>TELEMETRI & KONTROL TANUR</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #334155', paddingBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#38bdf8' }}>TELEMETRI & KONTROL TANUR</span>
                 <button
                   onClick={() => setIsCollapsed(true)}
                   style={{
                     background: '#334155',
                     border: 'none',
                     color: '#f8fafc',
-                    padding: '0 14px',
-                    minHeight: '44px',
+                    padding: '0 10px',
+                    minHeight: '32px',
                     borderRadius: '6px',
-                    fontSize: '12px',
+                    fontSize: '11px',
                     fontWeight: 700,
                     cursor: 'pointer',
                     display: 'inline-flex',
@@ -973,7 +1182,7 @@ export const SimulationHUD: React.FC = () => {
               </div>
             )}
             {/* Tabs Header */}
-            <div style={{ display: 'flex', gap: '6px', borderBottom: '1px solid #334155', paddingBottom: '8px' }}>
+            <div style={{ display: 'flex', gap: '6px', borderBottom: '1px solid #334155', paddingBottom: '6px' }}>
               {(['telemetry', 'materials', 'education'] as const).map((tab) => (
                 <button
                   key={tab}
@@ -985,8 +1194,8 @@ export const SimulationHUD: React.FC = () => {
                     borderRadius: '6px',
                     color: activeTab === tab ? '#ffffff' : '#94a3b8',
                     padding: '0 6px',
-                    minHeight: '44px',
-                    fontSize: '11px',
+                    minHeight: isMobile ? '34px' : '44px',
+                    fontSize: '10.5px',
                     fontWeight: 700,
                     cursor: 'pointer',
                     textTransform: 'uppercase',
@@ -1505,6 +1714,7 @@ export const SimulationHUD: React.FC = () => {
             bottom: isMobile ? '82px' : '56px',
             left: '50%',
             transform: 'translateX(-50%)',
+            maxWidth: 'calc(100vw - 24px)',
             background: 'rgba(15, 23, 42, 0.94)',
             border: '1px solid rgba(56, 189, 248, 0.6)',
             borderRadius: '6px',
@@ -1515,7 +1725,8 @@ export const SimulationHUD: React.FC = () => {
             letterSpacing: '0.02em',
             boxShadow: '0 4px 16px rgba(0,0,0,0.45)',
             pointerEvents: 'none',
-            whiteSpace: 'nowrap',
+            whiteSpace: isMobile ? 'normal' : 'nowrap',
+            textAlign: 'center',
             zIndex: 45,
             display: 'flex',
             alignItems: 'center',
@@ -1537,44 +1748,46 @@ export const SimulationHUD: React.FC = () => {
 
       {/* 3. BOTTOM NOTIFICATION & MOBILE NAVIGATION BAR */}
       {isMobile ? (
-        <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', maxWidth: '100%', marginTop: 'auto' }}>
-          {/* Mobile status banner */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              background: 'rgba(15, 23, 42, 0.88)',
-              border: '1px solid rgba(51, 65, 85, 0.5)',
-              borderRadius: '6px',
-              padding: '4px 10px',
-              fontSize: '10px',
-              color: '#94a3b8',
-            }}
-          >
-            <span>
-              Muatan:{' '}
-              <strong style={{ color: furnaceChargedFraction <= 0 ? '#fbbf24' : '#38bdf8' }}>
-                {furnaceChargedFraction <= 0 ? 'KOSONG' : activeHeat ? activeHeat.targetGrade : selectedMaterial.name}
-              </strong>
-            </span>
-            <span>
-              Suhu: <strong style={{ color: '#fbbf24' }}>{Math.round(sim.temperatureC)}°C</strong> • {Math.round(sim.simTimeSeconds)}s
-            </span>
-          </div>
+        <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '3px', width: '100%', maxWidth: '100%', marginTop: 'auto' }}>
+          {/* Compact Mobile Status Strip */}
+          {!isShortLandscape && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: 'rgba(15, 23, 42, 0.88)',
+                border: '1px solid rgba(51, 65, 85, 0.5)',
+                borderRadius: '6px',
+                padding: '2px 8px',
+                fontSize: '9.5px',
+                color: '#cbd5e1',
+              }}
+            >
+              <span>
+                Muatan:{' '}
+                <strong style={{ color: furnaceChargedFraction <= 0 ? '#fbbf24' : '#38bdf8' }}>
+                  {furnaceChargedFraction <= 0 ? 'KOSONG' : activeHeat ? activeHeat.targetGrade : selectedMaterial.name}
+                </strong>
+              </span>
+              <span>
+                Suhu: <strong style={{ color: '#fbbf24' }}>{Math.round(sim.temperatureC)}°C</strong> • {Math.round(sim.simTimeSeconds)}s
+              </span>
+            </div>
+          )}
 
-          {/* Ergonomic Mobile Thumb Navigation Bar */}
+          {/* Compact Mobile Thumb Navigation Bar */}
           <nav
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(5, 1fr)',
-              gap: '6px',
+              gap: '4px',
               background: 'rgba(15, 23, 42, 0.96)',
               backdropFilter: 'none',
               border: '1px solid rgba(51, 65, 85, 0.7)',
-              borderRadius: '10px',
-              padding: '6px',
-              boxShadow: '0 4px 20px rgba(0, 0, 0, 0.5)',
+              borderRadius: '8px',
+              padding: '4px',
+              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.5)',
             }}
           >
             {/* 1. SOP Toggle */}
@@ -1585,23 +1798,23 @@ export const SimulationHUD: React.FC = () => {
                 setIsSopPanelOpen(!isSopPanelOpen);
               }}
               style={{
-                minHeight: '44px',
+                minHeight: dockBtnMinH,
                 background: isSopPanelOpen ? 'rgba(2, 132, 199, 0.35)' : 'rgba(30, 41, 59, 0.7)',
                 border: `1px solid ${isSopPanelOpen ? '#38bdf8' : 'rgba(71, 85, 105, 0.5)'}`,
                 color: isSopPanelOpen ? '#38bdf8' : '#f8fafc',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 padding: '2px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                fontSize: '10px',
+                fontSize: '9.5px',
                 fontWeight: 700,
               }}
             >
               <span>SOP</span>
-              <span style={{ fontSize: '9px', color: '#38bdf8' }}>{currentSopStepIndex + 1}/21</span>
+              <span style={{ fontSize: '8.5px', color: '#38bdf8' }}>{currentSopStepIndex + 1}/{SOP_STEPS.length}</span>
             </button>
 
             {/* 2. Telemetry Toggle */}
@@ -1612,46 +1825,46 @@ export const SimulationHUD: React.FC = () => {
                 setIsCollapsed(!isCollapsed);
               }}
               style={{
-                minHeight: '44px',
+                minHeight: dockBtnMinH,
                 background: !isCollapsed ? 'rgba(2, 132, 199, 0.35)' : 'rgba(30, 41, 59, 0.7)',
                 border: `1px solid ${!isCollapsed ? '#38bdf8' : 'rgba(71, 85, 105, 0.5)'}`,
                 color: !isCollapsed ? '#38bdf8' : '#f8fafc',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 padding: '2px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                fontSize: '10px',
+                fontSize: '9.5px',
                 fontWeight: 700,
               }}
             >
               <span>DATA</span>
-              <span style={{ fontSize: '9px', color: '#fbbf24' }}>{potensioKw} kW</span>
+              <span style={{ fontSize: '8.5px', color: '#fbbf24' }}>{potensioKw} kW</span>
             </button>
 
             {/* 3. Camera Preset Cycle */}
             <button
               onClick={handleCycleCameraPreset}
               style={{
-                minHeight: '44px',
+                minHeight: dockBtnMinH,
                 background: 'rgba(30, 41, 59, 0.7)',
                 border: '1px solid rgba(71, 85, 105, 0.5)',
                 color: '#f8fafc',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 padding: '2px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                fontSize: '10px',
+                fontSize: '9.5px',
                 fontWeight: 700,
               }}
             >
               <span>KAMERA</span>
-              <span style={{ fontSize: '9px', color: '#94a3b8' }}>
+              <span style={{ fontSize: '8.5px', color: '#cbd5e1' }}>
                 {cameraPreset === 'overview' ? 'Pabrik' : cameraPreset === 'furnace' ? 'Tanur' : cameraPreset === 'cabinet' ? 'Panel' : cameraPreset === 'ladle' ? 'Ladel' : cameraPreset === 'control-box' ? 'Kemiringan' : 'Cetakan'}
               </span>
             </button>
@@ -1664,18 +1877,18 @@ export const SimulationHUD: React.FC = () => {
                 setCameraPreset('ppe-rack');
               }}
               style={{
-                minHeight: '44px',
+                minHeight: dockBtnMinH,
                 background: 'rgba(30, 41, 59, 0.7)',
                 border: '1px solid rgba(71, 85, 105, 0.5)',
                 color: '#f8fafc',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 padding: '2px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                fontSize: '10px',
+                fontSize: '9.5px',
                 fontWeight: 700,
               }}
               title="Arahkan Kamera ke Stasiun APD K3"
@@ -1683,16 +1896,14 @@ export const SimulationHUD: React.FC = () => {
               <span>APD K3</span>
               <span
                 style={{
-                  fontSize: '9px',
+                  fontSize: '8.5px',
                   color:
                     apdItems.helmet && apdItems.mask && apdItems.apron && apdItems.gloves && apdItems.boots
                       ? '#4ade80'
                       : '#f59e0b',
                 }}
               >
-                {apdItems.helmet && apdItems.mask && apdItems.apron && apdItems.gloves && apdItems.boots
-                  ? '5/5 Pas'
-                  : 'Stasiun'}
+                {equippedApdCount}/5 Pas
               </span>
             </button>
 
@@ -1704,23 +1915,23 @@ export const SimulationHUD: React.FC = () => {
                 setReportCardOpen(true);
               }}
               style={{
-                minHeight: '44px',
+                minHeight: dockBtnMinH,
                 background: 'rgba(30, 41, 59, 0.7)',
                 border: '1px solid rgba(71, 85, 105, 0.5)',
                 color: '#f8fafc',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 padding: '2px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                fontSize: '10px',
+                fontSize: '9.5px',
                 fontWeight: 700,
               }}
             >
               <span>RAPOR</span>
-              <span style={{ fontSize: '9px', color: '#38bdf8' }}>Skor</span>
+              <span style={{ fontSize: '8.5px', color: '#38bdf8' }}>Skor</span>
             </button>
           </nav>
         </div>
@@ -1784,6 +1995,39 @@ export const SimulationHUD: React.FC = () => {
                     inductionAudio.resume();
                     inductionAudio.playClick();
                     setIsHoldingLanceDip(false);
+                    returnLanceToRack();
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    inductionAudio.resume();
+                    inductionAudio.playClick();
+                    setIsHoldingLanceDip(false);
+                    returnLanceToRack();
+                  }}
+                  style={{
+                    background: '#082f49',
+                    border: '2px solid #38bdf8',
+                    borderRadius: '8px',
+                    padding: '6px 12px',
+                    color: '#7dd3fc',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+                  }}
+                >
+                  <span>Gantung ke Rak (Hook 1)</span>
+                </button>
+                <button
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    inductionAudio.resume();
+                    inductionAudio.playClick();
+                    setIsHoldingLanceDip(false);
                     setIsLanceHeld(false);
                   }}
                   onClick={(e) => {
@@ -1797,7 +2041,7 @@ export const SimulationHUD: React.FC = () => {
                     background: '#1e293b',
                     border: '2px solid #facc15',
                     borderRadius: '8px',
-                    padding: '6px 14px',
+                    padding: '6px 12px',
                     color: '#facc15',
                     fontSize: '12px',
                     fontWeight: 800,
@@ -1809,7 +2053,7 @@ export const SimulationHUD: React.FC = () => {
                   }}
                 >
                   <span>[ESC]</span>
-                  <span>Simpan di Lantai / Dek</span>
+                  <span>Taruh di Lantai</span>
                 </button>
               </div>
             ) : cameraMode === 'pov' ? (
@@ -1845,23 +2089,23 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={{
             position: 'fixed',
-            bottom: isMobile ? '82px' : '44px',
-            right: isMobile ? '12px' : '32px',
+            bottom: isMobile ? (isShortLandscape ? '62px' : '74px') : '44px',
+            right: isMobile ? '8px' : '32px',
             zIndex: 110,
             pointerEvents: 'auto',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: '10px',
+            gap: isMobile ? '6px' : '10px',
             background: 'rgba(15, 23, 42, 0.96)',
             border: '2px solid #38bdf8',
-            borderRadius: '14px',
-            padding: isMobile ? '12px 12px' : '14px 16px',
+            borderRadius: isMobile ? '10px' : '14px',
+            padding: isMobile ? '8px 10px' : '14px 16px',
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(8px)',
+            backdropFilter: isMobile ? 'none' : 'blur(8px)',
             touchAction: 'none',
             userSelect: 'none',
-            width: isMobile ? '215px' : '245px',
+            width: isMobile ? '178px' : '245px',
             boxSizing: 'border-box',
           }}
           onPointerDown={(e) => e.stopPropagation()}
@@ -1895,6 +2139,26 @@ export const SimulationHUD: React.FC = () => {
                 : `${Math.round(sim.temperatureC)} °C`}
             </span>
           </div>
+
+          {potensioKw > 40 && (
+            <div
+              style={{
+                width: '100%',
+                background: 'rgba(245, 158, 11, 0.16)',
+                border: '1px solid #f59e0b',
+                borderRadius: '6px',
+                padding: '5px 8px',
+                fontSize: isMobile ? '9.5px' : '10.5px',
+                fontWeight: 700,
+                color: '#fde047',
+                textAlign: 'center',
+                lineHeight: 1.3,
+                boxSizing: 'border-box',
+              }}
+            >
+              Daya masih {potensioKw} kW! Turunkan ke 35 kW (30-40 kW) di Kabinet agar Adegan 16 selesai.
+            </div>
+          )}
 
           {/* Dip & Hold Button (Tap to auto-dip or hold to immerse) */}
           <button
@@ -1957,7 +2221,45 @@ export const SimulationHUD: React.FC = () => {
             <span>{isHoldingLanceDip || isLanceDipping ? 'MENCELUPKAN DI LOGAM CAIR...' : 'CELUPKAN / TAHAN (2 DETIK)'}</span>
           </button>
 
-          {/* Enlarged & Fixed Put Back on Floor Button */}
+          {/* Primary Return to Hanging Rack (Hook 1) Button */}
+          <button
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              inductionAudio.resume();
+              inductionAudio.playClick();
+              setIsHoldingLanceDip(false);
+              returnLanceToRack();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              inductionAudio.resume();
+              inductionAudio.playClick();
+              setIsHoldingLanceDip(false);
+              returnLanceToRack();
+            }}
+            style={{
+              minHeight: isMobile ? '42px' : '46px',
+              width: '100%',
+              padding: '9px 14px',
+              borderRadius: '10px',
+              background: 'linear-gradient(135deg, #0369a1 0%, #0f172a 100%)',
+              border: '2px solid #38bdf8',
+              color: '#e0f2fe',
+              fontSize: isMobile ? '11.5px' : '12.5px',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
+            }}
+          >
+            <span>GANTUNG KE RAK (HOOK 1)</span>
+          </button>
+
+          {/* Secondary Put Down on Floor / Deck Button */}
           <button
             onPointerDown={(e) => {
               e.stopPropagation();
@@ -1975,15 +2277,15 @@ export const SimulationHUD: React.FC = () => {
               setIsLanceHeld(false);
             }}
             style={{
-              minHeight: '50px',
+              minHeight: isMobile ? '38px' : '42px',
               width: '100%',
-              padding: '10px 14px',
+              padding: '8px 14px',
               borderRadius: '10px',
               background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-              border: '2px solid #facc15',
+              border: '1.5px solid #facc15',
               color: '#facc15',
-              fontSize: '12.5px',
-              fontWeight: 900,
+              fontSize: isMobile ? '11px' : '12px',
+              fontWeight: 800,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -1992,8 +2294,7 @@ export const SimulationHUD: React.FC = () => {
               boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
             }}
           >
-            <span>💾</span>
-            <span>SIMPAN ALAT DI LANTAI / DEK</span>
+            <span>TARUH DI LANTAI / DEK [ESC]</span>
           </button>
         </div>
       )}
@@ -2003,22 +2304,22 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={{
             position: 'fixed',
-            bottom: isMobile ? '82px' : '44px',
-            right: isMobile ? '12px' : '32px',
+            bottom: isMobile ? (isShortLandscape ? '62px' : '74px') : '44px',
+            right: isMobile ? '8px' : '32px',
             zIndex: 110,
             pointerEvents: 'auto',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: '10px',
+            gap: isMobile ? '6px' : '10px',
             background: 'rgba(15, 23, 42, 0.96)',
             border: '2px solid #f97316',
-            borderRadius: '14px',
-            padding: isMobile ? '12px 12px' : '14px 16px',
+            borderRadius: isMobile ? '10px' : '14px',
+            padding: isMobile ? '8px 10px' : '14px 16px',
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(8px)',
+            backdropFilter: isMobile ? 'none' : 'blur(8px)',
             userSelect: 'none',
-            width: isMobile ? '215px' : '245px',
+            width: isMobile ? '178px' : '245px',
             boxSizing: 'border-box',
           }}
           onPointerDown={(e) => e.stopPropagation()}
@@ -2142,22 +2443,22 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={{
             position: 'fixed',
-            bottom: isMobile ? '82px' : '44px',
-            right: isMobile ? '12px' : '32px',
+            bottom: isMobile ? (isShortLandscape ? '62px' : '74px') : '44px',
+            right: isMobile ? '8px' : '32px',
             zIndex: 110,
             pointerEvents: 'auto',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: '10px',
+            gap: isMobile ? '6px' : '10px',
             background: 'rgba(15, 23, 42, 0.96)',
             border: '2px solid #10b981',
-            borderRadius: '14px',
-            padding: isMobile ? '12px 12px' : '14px 16px',
+            borderRadius: isMobile ? '10px' : '14px',
+            padding: isMobile ? '8px 10px' : '14px 16px',
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(8px)',
+            backdropFilter: isMobile ? 'none' : 'blur(8px)',
             userSelect: 'none',
-            width: isMobile ? '215px' : '245px',
+            width: isMobile ? '178px' : '245px',
             boxSizing: 'border-box',
           }}
           onPointerDown={(e) => e.stopPropagation()}

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { useViewportProfile } from './useViewportProfile';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
 import { inductionAudio } from '../fx/InductionAudio';
 
@@ -10,6 +11,7 @@ import { inductionAudio } from '../fx/InductionAudio';
  * penjelasan ilmiah fisika induksi elektromagnetik & metalurgi mengapa wajib dilakukan 3 tahap.
  */
 export const SequentialChargingModal: React.FC = () => {
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
   const isSequentialChargingModalOpen = useSimStore((s) => s.isSequentialChargingModalOpen);
   const setSequentialChargingModalOpen = useSimStore((s) => s.setSequentialChargingModalOpen);
   const jobOrder = useSimStore((s) => s.jobOrder);
@@ -41,7 +43,7 @@ export const SequentialChargingModal: React.FC = () => {
   const stages = [
     {
       step: 1,
-      title: 'TAHAP 1 — Lapisan Dasar Krusibel (0% -> 55%): Balok Pig Iron (Starting Block)',
+      title: 'TAHAP 1 - Lapisan Dasar Krusibel (0% -> 55%): Balok Pig Iron (Starting Block)',
       massText: `Pig Iron Padat: ${f.pigIronKg} kg (${f.pigIronType})`,
       badgeColor: '#38bdf8',
       buttonLabel: '1. Masukkan Tahap 1: Pig Iron (Starting Block) ke Dasar Krusibel',
@@ -54,7 +56,7 @@ export const SequentialChargingModal: React.FC = () => {
     },
     {
       step: 2,
-      title: 'TAHAP 2 — Lapisan Tengah Krusibel (55% -> 95%): Steel Scrap & Return Scrap',
+      title: 'TAHAP 2 - Lapisan Tengah Krusibel (55% -> 95%): Steel Scrap & Return Scrap',
       massText: `Steel Scrap: ${f.steelScrapKg} kg + Return Scrap: ${f.returnScrapKg} kg`,
       badgeColor: '#f59e0b',
       buttonLabel: '2. Masukkan Tahap 2: Steel Scrap & Return Scrap di Atas Starting Block',
@@ -67,7 +69,7 @@ export const SequentialChargingModal: React.FC = () => {
     },
     {
       step: 3,
-      title: 'TAHAP 3 — Lapisan Atas / Kolam Panas (95% -> 100%): Carburizer & Ferroalloy',
+      title: 'TAHAP 3 - Lapisan Atas / Kolam Panas (95% -> 100%): Carburizer & Ferroalloy',
       massText: `Carburizer: ${f.carburizerKg} kg • FeSi 75: ${f.feSiKg} kg${f.feMnKg ? ` • FeMn: ${f.feMnKg} kg` : ''}`,
       badgeColor: '#22c55e',
       buttonLabel: '3. Masukkan Tahap 3: Carburizer & Ferroalloy (FeSi, FeMn) ke Kolam Panas',
@@ -102,7 +104,7 @@ export const SequentialChargingModal: React.FC = () => {
         style={{
           width: '100%',
           maxWidth: '980px',
-          maxHeight: '92vh',
+          maxHeight: '92dvh',
           backgroundColor: '#0f172a',
           border: '2px solid #38bdf8',
           borderRadius: '16px',
@@ -157,10 +159,10 @@ export const SequentialChargingModal: React.FC = () => {
                 PROGRES TAHAP: {chargingStep} / 3 ({chargingStep === 0 ? '0 kg' : chargingStep === 1 ? '138 kg' : chargingStep === 2 ? '238 kg' : '250 kg'})
               </span>
             </div>
-            <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#ffffff' }}>
+            <h2 style={{ margin: 0, fontSize: isMobile ? '14px' : '17px', fontWeight: 800, color: '#ffffff' }}>
               Urutan Pemuatan Bahan 3 Tahap ke Dalam Tanur Induksi ({currentOrder.id.replace('_', ' ')})
             </h2>
-            <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: '2px' }}>
+            <div style={{ fontSize: isMobile ? '10.5px' : '11.5px', color: '#cbd5e1', marginTop: '2px' }}>
               Pelajari alasan ilmiah fisika induksi dan masukkan setiap lapisan bahan secara berurutan dari <strong>Tahap 1 (Dasar)</strong> hingga <strong>Tahap 3 (Atas)</strong>.
             </div>
           </div>
@@ -255,11 +257,15 @@ export const SequentialChargingModal: React.FC = () => {
         {/* Body: Left Interactive Crucible Cross-Section Diagram + Right 3 Stages Cards */}
         <div
           style={{
-            padding: '16px 22px',
+            padding: isMobile ? '10px 14px' : '16px 22px',
             overflowY: 'auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-            gap: '18px',
+            gridTemplateColumns: isShortLandscape
+              ? 'minmax(0, 0.85fr) minmax(0, 1.35fr)'
+              : isCompactPortrait
+                ? '1fr'
+                : 'repeat(auto-fit, minmax(310px, 1fr))',
+            gap: isMobile ? '10px' : '18px',
             alignItems: 'start',
           }}
         >
@@ -280,7 +286,12 @@ export const SequentialChargingModal: React.FC = () => {
               PENAMPANG MELINTANG KRUSIBEL &amp; KOIL INDUKSI
             </div>
 
-            <svg width="290" height="310" viewBox="0 0 290 310">
+            <svg
+              width={isMobile ? 200 : 290}
+              height={isMobile ? 214 : 310}
+              viewBox="0 0 290 310"
+              style={{ maxWidth: '100%', height: 'auto' }}
+            >
               {/* Outer Furnace Steel Shell */}
               <rect x="35" y="20" width="220" height="265" rx="10" fill="#1e293b" stroke="#475569" strokeWidth="3" />
 
@@ -311,7 +322,7 @@ export const SequentialChargingModal: React.FC = () => {
                 strokeWidth="1.5"
               />
 
-              {/* LAYER 1: BOTTOM — PIG IRON STARTING BLOCK (chargingStep >= 1) */}
+              {/* LAYER 1: BOTTOM - PIG IRON STARTING BLOCK (chargingStep >= 1) */}
               {chargingStep >= 1 ? (
                 <g>
                   <polygon
@@ -335,7 +346,7 @@ export const SequentialChargingModal: React.FC = () => {
                 </text>
               )}
 
-              {/* LAYER 2: MIDDLE — STEEL SCRAP & RETURN SCRAP (chargingStep >= 2) */}
+              {/* LAYER 2: MIDDLE - STEEL SCRAP & RETURN SCRAP (chargingStep >= 2) */}
               {chargingStep >= 2 ? (
                 <g>
                   <polygon
@@ -358,7 +369,7 @@ export const SequentialChargingModal: React.FC = () => {
                 </text>
               )}
 
-              {/* LAYER 3: TOP — CARBURIZER & FERROALLOY (chargingStep >= 3) */}
+              {/* LAYER 3: TOP - CARBURIZER & FERROALLOY (chargingStep >= 3) */}
               {chargingStep >= 3 ? (
                 <g>
                   <polygon
@@ -515,13 +526,13 @@ export const SequentialChargingModal: React.FC = () => {
         {/* Footer */}
         <div
           style={{
-            padding: '12px 22px',
+            padding: isMobile ? '10px 14px' : '12px 22px',
             backgroundColor: '#090d16',
             borderTop: '1px solid #1e293b',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
+            gap: isMobile ? '8px' : '12px',
             flexWrap: 'wrap',
           }}
         >

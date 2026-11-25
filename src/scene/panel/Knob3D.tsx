@@ -9,6 +9,9 @@ interface Knob3DProps {
   position: [number, number, number];
   rotation?: [number, number, number];
   onDragStateChange?: (isDragging: boolean) => void;
+  readOnly3D?: boolean;
+  onOpenModal?: () => void;
+  hoverLabel?: string;
 }
 
 /**
@@ -20,6 +23,9 @@ export const Knob3D: React.FC<Knob3DProps> = ({
   position,
   rotation = [0, 0, 0],
   onDragStateChange,
+  readOnly3D = false,
+  onOpenModal,
+  hoverLabel,
 }) => {
   const groupRef = useRef<THREE.Group>(null);
   const knobMeshRef = useRef<THREE.Group>(null);
@@ -117,12 +123,18 @@ export const Knob3D: React.FC<Knob3DProps> = ({
   const handlePointerOver = (e: any) => {
     e.stopPropagation();
     setHovered(true);
-    if (!isDragging) document.body.style.cursor = 'grab';
+    if (readOnly3D && hoverLabel) {
+      useSimStore.getState().setActiveHoverObject(hoverLabel);
+    }
+    if (!isDragging) document.body.style.cursor = readOnly3D ? 'pointer' : 'grab';
   };
 
   const handlePointerOut = (e: any) => {
     e.stopPropagation();
     setHovered(false);
+    if (readOnly3D && hoverLabel) {
+      useSimStore.getState().setActiveHoverObject(null);
+    }
     if (!isDragging) document.body.style.cursor = 'auto';
   };
 
@@ -226,10 +238,18 @@ export const Knob3D: React.FC<Knob3DProps> = ({
       <mesh
         name="INT_KnobPower_Hit"
         position={[0, 0, 0.015]}
-        onPointerDown={handlePointerDown}
+        onPointerDown={readOnly3D ? undefined : handlePointerDown}
+        onClick={
+          readOnly3D
+            ? (e) => {
+                e.stopPropagation();
+                onOpenModal?.();
+              }
+            : undefined
+        }
         onPointerOver={handlePointerOver}
         onPointerOut={handlePointerOut}
-        onWheel={handleWheel}
+        onWheel={readOnly3D ? undefined : handleWheel}
       >
         <boxGeometry args={[0.075, 0.085, 0.04]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />

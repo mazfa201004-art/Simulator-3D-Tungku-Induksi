@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { useViewportProfile } from './useViewportProfile';
 
 /**
  * HeldRemoteControl: Authentic Industrial COB-61 Remote Pendant held by the operator.
@@ -20,6 +21,7 @@ export const HeldRemoteControl: React.FC = () => {
   const emergencyTripped = useSimStore((s) => s.emergencyTripped);
   const isHpuRunning = useSimStore((s) => s.isHpuRunning);
   const transformerBreakerOn = useSimStore((s) => s.transformerBreakerOn);
+  const potensioKw = useSimStore((s) => s.potensioKw);
 
   const startTiltingForward = useSimStore((s) => s.startTiltingForward);
   const stopTiltingForward = useSimStore((s) => s.stopTiltingForward);
@@ -29,29 +31,37 @@ export const HeldRemoteControl: React.FC = () => {
   const [hoverPour, setHoverPour] = useState(false);
   const [hoverReturn, setHoverReturn] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
-  );
+  const { isMobile, isShortLandscape } = useViewportProfile();
 
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768);
+    if (!isTiltingForward && !isTiltingBackward) return;
+    const stopAllTilt = () => {
+      stopTiltingForward();
+      stopTiltingBackward();
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    window.addEventListener('pointerup', stopAllTilt);
+    window.addEventListener('pointercancel', stopAllTilt);
+    window.addEventListener('blur', stopAllTilt);
+    return () => {
+      window.removeEventListener('pointerup', stopAllTilt);
+      window.removeEventListener('pointercancel', stopAllTilt);
+      window.removeEventListener('blur', stopAllTilt);
+    };
+  }, [isTiltingForward, isTiltingBackward, stopTiltingForward, stopTiltingBackward]);
 
   if (!isRemoteHeld) return null;
 
   const canOperate = transformerBreakerOn && masterPowerOn && !emergencyTripped && tiltPowerOn && tiltPermit && isHpuRunning;
+  const isHighPowerBlocked = potensioKw > 40;
+  const canPourSafe = canOperate && !isHighPowerBlocked;
 
   if (isMobile && isMinimized) {
     return (
       <div
         style={{
           position: 'fixed',
-          right: '16px',
-          bottom: '76px',
+          right: '10px',
+          bottom: isShortLandscape ? '64px' : '74px',
           zIndex: 75,
           pointerEvents: 'auto',
           userSelect: 'none',
@@ -91,9 +101,9 @@ export const HeldRemoteControl: React.FC = () => {
     <div
       style={{
         position: 'fixed',
-        bottom: isMobile ? '76px' : '24px',
+        bottom: isMobile ? (isShortLandscape ? '64px' : '74px') : '24px',
         left: 'auto',
-        right: isMobile ? '16px' : '24px',
+        right: isMobile ? '10px' : '24px',
         zIndex: 75,
         pointerEvents: 'auto',
         userSelect: 'none',
@@ -219,21 +229,41 @@ export const HeldRemoteControl: React.FC = () => {
                 width: '7px',
                 height: '7px',
                 borderRadius: '50%',
-                background: canOperate ? '#22c55e' : '#ef4444',
-                boxShadow: canOperate ? '0 0 6px #22c55e' : 'none',
+                background: canPourSafe ? '#22c55e' : isHighPowerBlocked ? '#f59e0b' : '#ef4444',
+                boxShadow: canPourSafe ? '0 0 6px #22c55e' : 'none',
               }}
             />
             <span
               style={{
                 fontSize: '8px',
                 fontWeight: 800,
-                color: canOperate ? '#4ade80' : '#f87171',
+                color: canPourSafe ? '#4ade80' : isHighPowerBlocked ? '#fbbf24' : '#f87171',
               }}
             >
-              {canOperate ? 'READY' : 'INTERLOCK'}
+              {canPourSafe ? 'READY' : isHighPowerBlocked ? `${potensioKw}kW` : 'INTERLOCK'}
             </span>
           </div>
         </div>
+
+        {canOperate && isHighPowerBlocked && (
+          <div
+            style={{
+              width: '100%',
+              background: 'rgba(120, 53, 15, 0.92)',
+              border: '1px solid #f59e0b',
+              borderRadius: '4px',
+              padding: '3px 5px',
+              fontSize: '7.5px',
+              fontWeight: 800,
+              color: '#fef08a',
+              textAlign: 'center',
+              lineHeight: 1.25,
+              boxSizing: 'border-box',
+            }}
+          >
+            TURUNKAN KABINET KE 35 kW DAHULU
+          </div>
+        )}
 
         {/* BUTTON 1: POUR (▼ Panah Bawah untuk Menuang Logam Cair) */}
         <div
@@ -255,6 +285,9 @@ export const HeldRemoteControl: React.FC = () => {
               e.preventDefault();
               stopTiltingForward();
             }}
+            onPointerCancel={() => {
+              stopTiltingForward();
+            }}
             onPointerLeave={() => {
               stopTiltingForward();
               setHoverPour(false);
@@ -264,16 +297,18 @@ export const HeldRemoteControl: React.FC = () => {
               width: '58px',
               height: '58px',
               borderRadius: '50%',
+              touchAction: 'none',
               background: isTiltingForward
                 ? 'radial-gradient(circle, #fb923c 20%, #ea580c 100%)'
-                : hoverPour
+                : hoverPour && canPourSafe
                 ? 'radial-gradient(circle, #f97316 20%, #c2410c 100%)'
                 : 'radial-gradient(circle, #ea580c 20%, #9a3412 100%)',
               border: '4px solid #0f172a',
               boxShadow: isTiltingForward
                 ? '0 0 16px rgba(249, 115, 22, 0.9), inset 0 2px 5px rgba(0,0,0,0.6)'
                 : '0 4px 8px rgba(0,0,0,0.5), inset 0 2px 3px rgba(255,255,255,0.3)',
-              cursor: canOperate ? 'pointer' : 'not-allowed',
+              cursor: canPourSafe ? 'pointer' : 'not-allowed',
+              opacity: canPourSafe ? 1 : 0.6,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -329,6 +364,9 @@ export const HeldRemoteControl: React.FC = () => {
               e.preventDefault();
               stopTiltingBackward();
             }}
+            onPointerCancel={() => {
+              stopTiltingBackward();
+            }}
             onPointerLeave={() => {
               stopTiltingBackward();
               setHoverReturn(false);
@@ -338,6 +376,7 @@ export const HeldRemoteControl: React.FC = () => {
               width: '58px',
               height: '58px',
               borderRadius: '50%',
+              touchAction: 'none',
               background: isTiltingBackward
                 ? 'radial-gradient(circle, #38bdf8 20%, #0284c7 100%)'
                 : hoverReturn

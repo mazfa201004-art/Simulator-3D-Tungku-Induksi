@@ -17,6 +17,9 @@ import {
   calculateStudentScore,
 } from '../sim/storyboardData';
 
+const isHoldingPowerKw = (kw: number): boolean => kw >= 30 && kw <= 40;
+const INTERLOCK_TAPPING_PREFIX = 'INTERLOCK TAPPING:';
+
 export type SopStep = StoryboardScene;
 export const SOP_STEPS = STORYBOARD_SCENES;
 export { JOB_ORDER_PRESETS, calculateStudentScore };
@@ -45,6 +48,16 @@ export interface HistoryPoint {
   meltFraction: number;
   powerFraction: number;
   phase: SimulationPhase;
+}
+
+export interface SopViolationAlert {
+  id: number;
+  missedStepNumber: number;
+  missedStepTitle: string;
+  attemptedAction: string;
+  message: string;
+  targetPreset: CameraPreset;
+  timestamp: number;
 }
 
 export type CameraPreset =
@@ -149,7 +162,8 @@ export interface SimStoreState {
   aparVerified: boolean;
   verifyEstopAndApar: () => void;
   isAparModalOpen: boolean;
-  setAparModalOpen: (open: boolean) => void;
+  activeAparDockId: string | null;
+  setAparModalOpen: (open: boolean, dockId?: string) => void;
   verifyEmergencyStopOnly: () => void;
   verifyAparOnly: () => void;
 
@@ -200,6 +214,7 @@ export interface SimStoreState {
   verifyChemSample: () => void;
   ladlePreheatedVerified: boolean;
   verifyLadlePreheated: () => void;
+  holdingPowerVerified: boolean;
   fcdReactionActive: boolean;
 
   singleMoldFillLevel: number;
@@ -390,6 +405,9 @@ export interface SimStoreState {
   setActiveClue: (clue: string | null) => void;
   isSopPanelOpen: boolean;
   setIsSopPanelOpen: (open: boolean) => void;
+  sopViolationAlert: SopViolationAlert | null;
+  reportSopViolation: (missedStepNumber: number, attemptedAction: string, customMessage?: string) => void;
+  clearSopViolation: () => void;
 
   // Immersion Pyrometer Lance Measurement System
   isLanceHeld: boolean;
@@ -456,8 +474,178 @@ const getInitialPerformanceProfile = (): PerformanceProfile => {
 const MAX_HISTORY_POINTS = 120;
 const HISTORY_SAMPLE_INTERVAL_SEC = 0.5;
 let lastUiSyncTimestamp = 0;
+let sopViolationSeqId = 0;
 
-export const useSimStore = create<SimStoreState>((set, get) => ({
+export function isSopStepSatisfied(state: SimStoreState, stepNumber: number): boolean {
+  if (state.sopStepCompletedMap[stepNumber]) return true;
+  switch (stepNumber) {
+    case 1:
+      return (
+        state.apdItems.helmet &&
+        state.apdItems.mask &&
+        state.apdItems.apron &&
+        state.apdItems.gloves &&
+        state.apdItems.boots
+      );
+    case 2:
+      return state.isJobOrderPinned;
+    case 3:
+      return (
+        state.inspection.bottom &&
+        state.inspection.wall &&
+        state.inspection.lip &&
+        state.inspection.mold
+      );
+    case 4:
+      return !state.emergencyTripped && state.emergencyVerified && state.aparVerified;
+    case 5:
+      return state.panelBreakerOn && state.transformerBreakerOn;
+    case 6:
+      return state.coolingTowerSwitchOn;
+    case 7:
+      return state.coolingPumpSwitchOn && state.waterPressureBar >= 2.5;
+    case 8:
+      return state.controlPowerKeyOn && state.masterPowerOn;
+    case 9:
+      return state.ac1On || state.coilOn;
+    case 10:
+      return state.isPreheatDone;
+    case 11:
+      return state.selectedFormula === state.jobOrder && state.isAlloyVerified;
+    case 12:
+      return state.scrapSortedDry;
+    case 13:
+      return state.chargingStep >= 3 && state.furnaceChargedFraction >= 0.85;
+    case 14:
+      return (
+        state.chargingStep >= 3 &&
+        (state.sim.meltFraction >= 0.85 ||
+          state.sim.temperatureC >= 1150 ||
+          state.slagCoagulantAdded ||
+          state.isDeslagged ||
+          state.ladleFilledFraction >= 0.60)
+      );
+    case 15:
+      return state.slagCoagulantAdded && state.isDeslagged && state.chemSampleVerified;
+    case 16: {
+      const preset = JOB_ORDER_PRESETS[state.jobOrder];
+      const minTargetTemp = preset ? preset.targetTempC - preset.targetToleranceC : 1370;
+      const isHoldingReady =
+        (state.holdingPowerVerified || (state.coilOn && isHoldingPowerKw(state.potensioKw))) &&
+        state.potensioKw <= 40;
+      return isHoldingReady && state.immersionTempC !== null && state.immersionTempC >= minTargetTemp;
+    }
+    case 17:
+      return (
+        state.ladleFilledFraction >= 0.60 ||
+        state.singleMoldFillLevel > 0 ||
+        (state.ladlePreheatedVerified && state.sim.ladleMetalMassKg >= 120)
+      );
+    case 18: {
+      const [cx, , cz] = state.cranePosition;
+      const isReturnedToStandby =
+        Math.hypot(cx - 4.0, cz - 0.0) <= 1.25 && !state.isLadlePouringToMold && state.ladleTiltDeg <= 10;
+      return state.singleMoldFillLevel >= 0.90 && isReturnedToStandby;
+    }
+    case 19:
+      return (
+        state.shutdownPotensioZero &&
+        state.shutdownAc2Off &&
+        state.shutdownCoolingTowerOff &&
+        state.shutdownPanelBreakerOff
+      );
+    case 20:
+      return state.timeLapse5HoursDone && state.shutdownCoolingPumpOff && !state.coolingPumpSwitchOn;
+    default:
+      return true;
+  }
+}
+
+export function findFirstSkippedSopStep(
+  state: SimStoreState,
+  maxPrerequisiteStep: number
+): SopStep | null {
+  for (let stepNum = 1; stepNum <= maxPrerequisiteStep; stepNum++) {
+    if (!isSopStepSatisfied(state, stepNum)) {
+      return SOP_STEPS[stepNum - 1] || null;
+    }
+  }
+  return null;
+}
+
+export function canTriggerQuickMelt60s(
+  state: Pick<
+    SimStoreState,
+    | 'controlPowerKeyOn'
+    | 'masterPowerOn'
+    | 'ac1On'
+    | 'coilOn'
+    | 'emergencyTripped'
+    | 'potensioKw'
+    | 'powerSetpoint'
+  >
+): boolean {
+  return (
+    state.controlPowerKeyOn &&
+    state.masterPowerOn &&
+    state.ac1On &&
+    state.coilOn &&
+    !state.emergencyTripped &&
+    (state.potensioKw >= 150 || state.powerSetpoint >= 0.999)
+  );
+}
+
+export const useSimStore = create<SimStoreState>((set, get) => {
+  const reportSopViolation = (
+    missedStepNumber: number,
+    attemptedAction: string,
+    customMessage?: string
+  ) => {
+    const stepInfo = SOP_STEPS[missedStepNumber - 1] || SOP_STEPS[0];
+    sopViolationSeqId += 1;
+    inductionAudio.resume();
+    inductionAudio.playBeep();
+    inductionAudio.vibrate([70, 40, 70]);
+    set({
+      sopViolationAlert: {
+        id: sopViolationSeqId,
+        missedStepNumber: stepInfo.number,
+        missedStepTitle: stepInfo.title,
+        attemptedAction,
+        message:
+          customMessage ||
+          `Tahap ${stepInfo.number}/${SOP_STEPS.length} (${stepInfo.title}) terlewat! ${stepInfo.clue}`,
+        targetPreset: stepInfo.targetPreset,
+        timestamp: Date.now(),
+      },
+    });
+  };
+
+  const checkSopPrerequisites = (
+    maxStep: number,
+    attemptedAction: string,
+    customMessage?: string
+  ): boolean => {
+    const state = get();
+    const missed = findFirstSkippedSopStep(state, maxStep);
+    if (!missed) return true;
+    reportSopViolation(
+      missed.number,
+      attemptedAction,
+      customMessage ||
+        `Tahap ${missed.number}/${SOP_STEPS.length} (${missed.title}) belum diselesaikan! ${missed.clue}`
+    );
+    return false;
+  };
+
+  const clearResolvedSopViolation = () => {
+    const s = get();
+    if (s.sopViolationAlert && isSopStepSatisfied(s, s.sopViolationAlert.missedStepNumber)) {
+      set({ sopViolationAlert: null });
+    }
+  };
+
+  return ({
   isAppLaunched: false,
   isAboutModalOpen: false,
   isTutorialGuideOpen: false,
@@ -473,6 +661,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       isInspectionModalOpen: open ? false : s.isInspectionModalOpen,
     })),
   pinJobOrderToHud: () => {
+    if (!checkSopPrerequisites(1, 'Sematkan Tiket Job Order')) return;
     const { jobOrder } = get();
     const matKey = getMaterialKeyForJob(jobOrder);
     const mat = METAL_PRESETS[matKey] || METAL_PRESETS.castIron;
@@ -482,6 +671,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       selectedMaterial: mat,
       sim: createInitialSimState(mat),
     });
+    clearResolvedSopViolation();
   },
   randomizeJobOrder: () => {
     const randomOrder = getRandomJobOrder();
@@ -572,9 +762,10 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       return s; // no state change
     });
 
-    return result;
+      clearResolvedSopViolation();
+      return result;
   },
-  toggleApdItem: (key) =>
+  toggleApdItem: (key) => {
     set((s) => {
       if (key === 'mask') {
         const next = !s.equippedApdSlots.mask;
@@ -595,22 +786,30 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
           apdItems: { ...s.apdItems, [key]: true },
         };
       }
-    }),
+    });
+    clearResolvedSopViolation();
+  },
 
   // 3. Inspection System
   isInspectionModalOpen: false,
-  setInspectionModalOpen: (open: boolean) =>
+  setInspectionModalOpen: (open: boolean) => {
+    if (open && !checkSopPrerequisites(2, 'Membuka Inspeksi Tanur')) return;
     set((s) => ({
       isInspectionModalOpen: open,
       isJobOrderModalOpen: open ? false : s.isJobOrderModalOpen,
-    })),
+    }));
+  },
   inspection: { bottom: false, wall: false, lip: false, mold: false },
-  verifyInspectionPoint: (point) =>
+  verifyInspectionPoint: (point) => {
+    if (!checkSopPrerequisites(2, 'Verifikasi Inspeksi Krusibel/Cetakan')) return;
     set((s) => ({
       inspection: { ...s.inspection, [point]: true },
-    })),
+    }));
+    clearResolvedSopViolation();
+  },
   activeInspectionScanPoint: null,
   trigger3DInspectionScan: (point) => {
+    if (!checkSopPrerequisites(2, 'Pemindaian 3D Inspeksi')) return;
     inductionAudio.resume();
     inductionAudio.playBeep();
     inductionAudio.vibrate(35);
@@ -621,50 +820,150 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
         inspection: { ...s.inspection, [point]: true },
         activeInspectionScanPoint: s.activeInspectionScanPoint === point ? null : s.activeInspectionScanPoint,
       }));
+      clearResolvedSopViolation();
     }, 1150);
   },
   emergencyVerified: false,
   aparVerified: false,
-  verifyEstopAndApar: () => set({ emergencyVerified: true, aparVerified: true }),
+  verifyEstopAndApar: () => {
+    if (!checkSopPrerequisites(3, 'Verifikasi E-Stop & APAR')) return;
+    set({ emergencyVerified: true, aparVerified: true });
+    clearResolvedSopViolation();
+  },
   isAparModalOpen: false,
-  setAparModalOpen: (open: boolean) => set({ isAparModalOpen: open }),
-  verifyEmergencyStopOnly: () => set({ emergencyVerified: true }),
-  verifyAparOnly: () => set({ aparVerified: true, emergencyVerified: !get().emergencyTripped ? true : get().emergencyVerified }),
+  activeAparDockId: null,
+  setAparModalOpen: (open: boolean, dockId?: string) => {
+    if (open && !get().emergencyTripped && !get().sim.waterTripFault && !get().interlockFaultReason) {
+      if (!checkSopPrerequisites(3, 'Pemeriksaan Manometer APAR')) return;
+    }
+    set((s) => ({
+      isAparModalOpen: open,
+      activeAparDockId: open ? (dockId ?? s.activeAparDockId ?? 'apar-dock-1') : null,
+    }));
+  },
+  verifyEmergencyStopOnly: () => {
+    if (!checkSopPrerequisites(3, 'Verifikasi E-Stop')) return;
+    set({ emergencyVerified: true });
+    clearResolvedSopViolation();
+  },
+  verifyAparOnly: () => {
+    if (!get().emergencyTripped && !checkSopPrerequisites(3, 'Verifikasi Tekanan APAR')) return;
+    set({ aparVerified: true, emergencyVerified: !get().emergencyTripped ? true : get().emergencyVerified });
+    clearResolvedSopViolation();
+  },
 
   // 4. Utility & Power Controls
   panelBreakerOn: false,
   setPanelBreaker: (on: boolean) => {
-    const prev = get().panelBreakerOn;
-    const updates: Partial<SimStoreState> = { panelBreakerOn: on, transformerBreakerOn: on };
+    const prevState = get();
+    if (on) {
+      if (!checkSopPrerequisites(4, 'Menyalakan Panel Breaker Listrik Utama')) return;
+    } else if (prevState.panelBreakerOn) {
+      const hasMeltedOrTapped =
+        isSopStepSatisfied(prevState, 14) ||
+        prevState.ladleFilledFraction > 0.05 ||
+        prevState.singleMoldFillLevel > 0;
+      if (hasMeltedOrTapped && !checkSopPrerequisites(18, 'Mematikan Panel Breaker Utama')) return;
+      if (prevState.potensioKw > 0 || prevState.ac1On || prevState.coilOn || prevState.coolingTowerSwitchOn) {
+        reportSopViolation(
+          19,
+          'Mematikan Panel Breaker Utama',
+          'Tahap 19/20 salah urutan! Turunkan potensio ke 0 kW, tekan AC OFF, dan matikan Cooling Tower terlebih dahulu sebelum mematikan Panel Breaker Utama.'
+        );
+        return;
+      }
+    }
+    const prev = prevState.panelBreakerOn;
+    const updates: Partial<SimStoreState> = {
+      panelBreakerOn: on,
+      transformerBreakerOn: on,
+      ...(on ? { shutdownPanelBreakerOff: false } : {}),
+    };
     if (!on && prev) {
       updates.shutdownPanelBreakerOff = true;
     }
     set(updates);
     inductionAudio.playContactor();
+    clearResolvedSopViolation();
   },
   coolingTowerSwitchOn: false,
   setCoolingTowerSwitch: (on: boolean) => {
-    const prev = get().coolingTowerSwitchOn;
-    const updates: Partial<SimStoreState> = { coolingTowerSwitchOn: on };
+    const prevState = get();
+    if (on) {
+      if (!checkSopPrerequisites(5, 'Menyalakan Saklar Cooling Tower')) return;
+    } else if (prevState.coolingTowerSwitchOn) {
+      const hasMeltedOrTapped =
+        isSopStepSatisfied(prevState, 14) ||
+        prevState.ladleFilledFraction > 0.05 ||
+        prevState.singleMoldFillLevel > 0;
+      if (hasMeltedOrTapped && !checkSopPrerequisites(18, 'Mematikan Saklar Cooling Tower')) return;
+      if (prevState.potensioKw > 0 || prevState.ac1On || prevState.coilOn) {
+        reportSopViolation(
+          19,
+          'Mematikan Saklar Cooling Tower',
+          'Tahap 19/20 salah urutan! Turunkan potensio ke 0 kW dan tekan AC OFF terlebih dahulu sebelum mematikan Cooling Tower.'
+        );
+        return;
+      }
+    }
+    const prev = prevState.coolingTowerSwitchOn;
+    const updates: Partial<SimStoreState> = {
+      coolingTowerSwitchOn: on,
+      ...(on ? { shutdownCoolingTowerOff: false } : {}),
+    };
     if (!on && prev) {
       updates.shutdownCoolingTowerOff = true;
     }
     set(updates);
     inductionAudio.playClick();
+    clearResolvedSopViolation();
   },
   coolingPumpSwitchOn: false,
   setCoolingPumpSwitch: (on: boolean) => {
-    const prev = get().coolingPumpSwitchOn;
+    const prevState = get();
+    if (on) {
+      if (!checkSopPrerequisites(6, 'Menyalakan Pompa Sistem Cooling')) return;
+    } else if (prevState.coolingPumpSwitchOn) {
+      if (
+        prevState.potensioKw > 0 ||
+        prevState.ac1On ||
+        prevState.coilOn ||
+        prevState.coolingTowerSwitchOn ||
+        prevState.panelBreakerOn
+      ) {
+        reportSopViolation(
+          19,
+          'Mematikan Pompa Cooling Terlalu Awal',
+          'DANGER KOIL! Jangan matikan Pompa Cooling sebelum Tahap 19 selesai (Potensio 0 kW -> AC OFF -> Cooling Tower OFF -> Panel Breaker Utama OFF)!'
+        );
+        return;
+      }
+      const needsCoolingCooldown =
+        isSopStepSatisfied(prevState, 14) ||
+        prevState.sim.temperatureC > 100 ||
+        prevState.sim.coilWaterTempC > 45;
+      if (needsCoolingCooldown && !prevState.timeLapse5HoursDone) {
+        reportSopViolation(
+          20,
+          'Mematikan Pompa Cooling Sebelum Pendinginan 5 Jam',
+          'Tahap 20/20 BAHAYA KOIL MELELEH! Jalankan Time-Lapse Pendinginan ± 5 Jam pada panel panduan hingga selesai sebelum mematikan Pompa Cooling.'
+        );
+        return;
+      }
+    }
+    const prev = prevState.coolingPumpSwitchOn;
     const updates: Partial<SimStoreState> = {
       coolingPumpSwitchOn: on,
       isWaterPumpRunning: on,
       waterPressureBar: on ? 3.2 : 0.0,
+      ...(on ? { shutdownCoolingPumpOff: false } : {}),
     };
-    if (!on && (prev || get().timeLapse5HoursDone)) {
+    if (!on && (prev || prevState.timeLapse5HoursDone)) {
       updates.shutdownCoolingPumpOff = true;
     }
     set(updates);
     inductionAudio.playClick();
+    clearResolvedSopViolation();
   },
   waterPressureBar: 0.0,
 
@@ -672,7 +971,10 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   bushbar2On: false,
   setBushbar1: (on: boolean) => {
     const prev = get().bushbar1On;
-    const updates: Partial<SimStoreState> = { bushbar1On: on };
+    const updates: Partial<SimStoreState> = {
+      bushbar1On: on,
+      ...(on ? { shutdownBushbarOff: false } : {}),
+    };
     if (!on) {
       updates.bushbar2On = false;
       if (prev) {
@@ -685,10 +987,11 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   setBushbar2: (on: boolean) => {
     const { bushbar1On, bushbar2On } = get();
     if (on && !bushbar1On) return; // Sekuensial saat menghidupkan
-    const updates: Partial<SimStoreState> = { bushbar2On: on };
-    if (!on && bushbar2On && !bushbar1On) {
-      updates.shutdownBushbarOff = true;
-    } else if (!on && bushbar2On) {
+    const updates: Partial<SimStoreState> = {
+      bushbar2On: on,
+      ...(on ? { shutdownBushbarOff: false } : {}),
+    };
+    if (!on && bushbar2On) {
       updates.shutdownBushbarOff = true;
     }
     set(updates);
@@ -696,11 +999,18 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
   controlPowerKeyOn: false,
   setControlPowerKey: (on: boolean) => {
-    set({ controlPowerKeyOn: on, masterPowerOn: on });
+    if (on && !checkSopPrerequisites(7, 'Memutar Saklar Control Power ke ON')) return;
+    set({
+      controlPowerKeyOn: on,
+      masterPowerOn: on,
+      ...(on ? { tiltPowerOn: true } : { coilOn: false, powerSetpoint: 0, potensioKw: 0, tiltPowerOn: false }),
+    });
     inductionAudio.playClick();
+    clearResolvedSopViolation();
   },
   ac1On: false,
   setAc1: (on: boolean) => {
+    if (on && !checkSopPrerequisites(8, 'Menekan Tombol Hijau AC ON')) return;
     const { controlPowerKeyOn, potensioKw } = get();
     if (!controlPowerKeyOn) return;
     const currentKw = potensioKw ?? 0;
@@ -710,38 +1020,96 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       coilOn: on,
       powerSetpoint: syncedPowerSetpoint,
       ac2Pressed: false,
+      ...(on ? { shutdownAc2Off: false, shutdownBushbarOff: false } : {}),
+      ...(on && isHoldingPowerKw(currentKw) ? { holdingPowerVerified: true } : {}),
       bushbar1On: true,
       bushbar2On: true,
     });
     inductionAudio.playClick();
+    clearResolvedSopViolation();
   },
   ac2Pressed: false,
   pressAc2: () => {
+    const s = get();
+    const hasMeltedOrTapped =
+      isSopStepSatisfied(s, 14) || s.ladleFilledFraction > 0.05 || s.singleMoldFillLevel > 0;
+    if (hasMeltedOrTapped && !checkSopPrerequisites(18, 'Menekan Tombol AC OFF')) return;
+    if (s.potensioKw > 0) {
+      reportSopViolation(
+        19,
+        'Menekan AC OFF Saat Daya Belum 0 kW',
+        'Tahap 19/20 salah urutan! Turunkan potensio daya kabinet ke 0 kW terlebih dahulu sebelum menekan AC OFF agar inverter tidak terkena lonjakan transien.'
+      );
+      return;
+    }
     set({ ac1On: false, coilOn: false, ac2Pressed: true, shutdownAc2Off: true, shutdownBushbarOff: true });
     inductionAudio.playClick();
+    clearResolvedSopViolation();
   },
   potensioKw: 0,
   setPotensioKw: (kw: number) => {
     const clampedKw = Math.max(0, Math.min(150, kw));
+    const curState = get();
+    if (clampedKw > curState.potensioKw && clampedKw > 0) {
+      if (!checkSopPrerequisites(9, 'Menaikkan Daya Potensio')) return;
+      if (clampedKw > 15 && !curState.isPreheatDone) {
+        reportSopViolation(
+          10,
+          `Menaikkan Potensio ke ${Math.round(clampedKw)} kW Sebelum Pre-heating Selesai`,
+          'DANGER THERMAL SHOCK! Selesaikan Tahap 10/20 (tahan daya tepat di 10 kW selama 15 detik hingga selesai) sebelum menaikkan potensio ke tahap berikutnya.'
+        );
+        return;
+      }
+      if (clampedKw > 15 && !checkSopPrerequisites(13, `Menaikkan Daya ke ${Math.round(clampedKw)} kW`)) {
+        return;
+      }
+    }
     const powerFrac = clampedKw / 150;
-    const updates: any = { potensioKw: clampedKw, powerSetpoint: powerFrac };
-    if (clampedKw <= 0) updates.shutdownPotensioZero = true;
-    set(updates);
+    set((state) => {
+      const updates: Partial<SimStoreState> = {
+        potensioKw: clampedKw,
+        powerSetpoint: powerFrac,
+        shutdownPotensioZero: clampedKw <= 0,
+      };
+      if (state.coilOn && isHoldingPowerKw(clampedKw)) {
+        updates.holdingPowerVerified = true;
+      } else if (clampedKw > 40) {
+        updates.holdingPowerVerified = false;
+      }
+      if (clampedKw <= 40 && state.interlockFaultReason?.startsWith(INTERLOCK_TAPPING_PREFIX)) {
+        updates.interlockFaultReason = null;
+      }
+      return updates;
+    });
+    clearResolvedSopViolation();
   },
   preheatTimerRemaining: 15,
   isPreheatDone: false,
 
   // 5. Formula, Scrap & Charging
   isMeltingJobSheetOpen: false,
-  setMeltingJobSheetOpen: (open: boolean) => set({ isMeltingJobSheetOpen: open }),
+  setMeltingJobSheetOpen: (open: boolean) => {
+    if (open && !checkSopPrerequisites(10, 'Membuka Lembar Formulasi Bahan')) return;
+    set({ isMeltingJobSheetOpen: open });
+  },
   isScrapSortingModalOpen: false,
-  setScrapSortingModalOpen: (open: boolean) => set({ isScrapSortingModalOpen: open }),
+  setScrapSortingModalOpen: (open: boolean) => {
+    if (open && !checkSopPrerequisites(11, 'Membuka Meja Sortir Skrap')) return;
+    set({ isScrapSortingModalOpen: open });
+  },
   isSequentialChargingModalOpen: false,
-  setSequentialChargingModalOpen: (open: boolean) => set({ isSequentialChargingModalOpen: open }),
+  setSequentialChargingModalOpen: (open: boolean) => {
+    if (open && !checkSopPrerequisites(12, 'Membuka Simulasi Pemuatan Krusibel')) return;
+    set({ isSequentialChargingModalOpen: open });
+  },
   selectedFormula: null,
-  setSelectedFormula: (formula: JobOrderType) => set({ selectedFormula: formula }),
+  setSelectedFormula: (formula: JobOrderType) => {
+    if (!checkSopPrerequisites(10, 'Memilih Formula Bahan')) return;
+    set({ selectedFormula: formula });
+  },
   isAlloyVerified: false,
   verifyAlloyDose: () => {
+    if (!checkSopPrerequisites(10, 'Verifikasi Formula Muatan')) return;
     inductionAudio.resume();
     inductionAudio.playClick();
     inductionAudio.playSuccess();
@@ -761,11 +1129,26 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
           }
         : {}),
     });
+    clearResolvedSopViolation();
   },
   scrapSortedDry: false,
-  setScrapSortedDry: (dry: boolean) => set({ scrapSortedDry: dry }),
+  setScrapSortedDry: (dry: boolean) => {
+    if (dry && !checkSopPrerequisites(11, 'Verifikasi Sortir Skrap Kering')) return;
+    set({ scrapSortedDry: dry });
+    clearResolvedSopViolation();
+  },
   chargingStep: 0,
   advanceChargingStep: (step: number) => {
+    if (!checkSopPrerequisites(12, `Pemuatan Muatan Lapis ${step}`)) return;
+    const prevStep = get().chargingStep;
+    if (step > prevStep + 1) {
+      reportSopViolation(
+        13,
+        `Melompati Lapis Pemuatan ${prevStep + 1} ke ${step}`,
+        `Tahap 13/20 salah urutan pemuatan! Muat lapisan ${prevStep + 1} terlebih dahulu (1: Pig Iron -> 2: Skrap -> 3: Imbuh) untuk mencegah Bridging.`
+      );
+      return;
+    }
     const fraction = step === 1 ? 0.55 : step === 2 ? 0.95 : 1.0;
     const mass = step === 1 ? 138 : step === 2 ? 238 : 250;
     inductionAudio.resume();
@@ -776,7 +1159,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       inductionAudio.playBeep();
     }
     set({
-      chargingStep: Math.max(get().chargingStep, step),
+      chargingStep: Math.max(prevStep, step),
       furnaceChargedFraction: fraction,
       furnaceMetalMassKg: mass,
       isColdChargeLoaded: true,
@@ -784,6 +1167,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       slagMassKg: step >= 3 ? Math.max(get().slagMassKg, 1.2) : Math.max(get().slagMassKg, 0.4),
       isDeslagged: false,
     });
+    clearResolvedSopViolation();
   },
 
   // 6. Quality & Tapping & Single Sand Mold
@@ -794,6 +1178,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   throwCoagulantFromShovel: () => {
     const s = get();
     if (s.isSlagSequenceActive) return;
+    if (!checkSopPrerequisites(14, 'Menaburkan Bubuk Koagulan')) return;
     set({
       isSlagSequenceActive: true,
       slagSequenceStep: 'powder',
@@ -809,11 +1194,21 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
         slagCoagulantAdded: true,
       });
       inductionAudio.playSuccess();
+      clearResolvedSopViolation();
     }, 1250);
   },
   skimSlagWithRake: () => {
     const s = get();
     if (s.isSlagSequenceActive) return;
+    if (!checkSopPrerequisites(14, 'Menyerok Terak')) return;
+    if (!s.slagCoagulantAdded) {
+      reportSopViolation(
+        15,
+        'Menyerok Terak Sebelum Penaburan Koagulan',
+        'Tahap 15/20 salah urutan! Gunakan Skop Koagulan untuk menaburkan bubuk Drosan ke tanur terlebih dahulu hingga terak menggumpal sebelum menyerok terak.'
+      );
+      return;
+    }
     set({
       isSlagSequenceActive: true,
       slagSequenceStep: 'skimming',
@@ -823,17 +1218,15 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
     inductionAudio.playClank();
 
     setTimeout(() => {
-      set({ slagSequenceStep: 'sampling', isDeslagged: true });
-    }, 1300);
-
-    setTimeout(() => {
       set({
         isSlagSequenceActive: false,
         slagSequenceStep: 'done',
+        isDeslagged: true,
         chemSampleVerified: true,
       });
       inductionAudio.playSuccess();
-    }, 2500);
+      clearResolvedSopViolation();
+    }, 1650);
   },
   startSlagCoagulantSequence: () => {
     const s = get();
@@ -860,6 +1253,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   verifyChemSample: () => set({ chemSampleVerified: true }),
   ladlePreheatedVerified: false,
   verifyLadlePreheated: () => set({ ladlePreheatedVerified: true, isLadlePreheaterActive: true }),
+  holdingPowerVerified: false,
   fcdReactionActive: false,
 
   singleMoldFillLevel: 0.0,
@@ -877,11 +1271,11 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       if (s.ladleFilledFraction <= 0.005) {
         return { isLadlePouringToMold: false };
       }
-      const effectiveMass = Math.max(s.sim.ladleMetalMassKg, s.ladleFilledFraction * 160.0);
-      const transferKg = Math.min(effectiveMass, amount * 120.0);
+      const effectiveMass = Math.max(s.sim.ladleMetalMassKg, s.ladleFilledFraction * 200.0);
+      const transferKg = Math.min(effectiveMass, amount * 95.0);
       const newLadleMass = Math.max(0, effectiveMass - transferKg);
-      const newLadleFrac = Math.max(0, newLadleMass / 160.0);
-      const newFill = Math.min(1.0, s.singleMoldFillLevel + amount * 0.95);
+      const newLadleFrac = Math.max(0, newLadleMass / 200.0);
+      const newFill = Math.min(1.0, s.singleMoldFillLevel + transferKg / 90.0);
       return {
         singleMoldFillLevel: newFill,
         moldFilledFraction: newFill,
@@ -899,11 +1293,11 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       if (s.ladleFilledFraction <= 0.005) {
         return { isLadlePouringToMold: false };
       }
-      const effectiveMass = Math.max(s.sim.ladleMetalMassKg, s.ladleFilledFraction * 160.0);
-      const transferKg = Math.min(effectiveMass, amount * 100.0);
+      const effectiveMass = Math.max(s.sim.ladleMetalMassKg, s.ladleFilledFraction * 200.0);
+      const transferKg = Math.min(effectiveMass, amount * 95.0);
       const newLadleMass = Math.max(0, effectiveMass - transferKg);
-      const newLadleFrac = Math.max(0, newLadleMass / 160.0);
-      const newPig = Math.min(1.0, s.pigMoldFillLevel + amount * 0.85);
+      const newLadleFrac = Math.max(0, newLadleMass / 200.0);
+      const newPig = Math.min(1.0, s.pigMoldFillLevel + transferKg / 45.0);
       return {
         pigMoldFillLevel: newPig,
         ladleFilledFraction: newLadleFrac,
@@ -926,17 +1320,19 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   timeLapse5HoursActive: false,
   timeLapse5HoursDone: false,
   startTimeLapse5Hours: () => {
+    if (!checkSopPrerequisites(19, 'Menjalankan Time-Lapse Pendinginan 5 Jam')) return;
     set({ timeLapse5HoursActive: true });
     setTimeout(() => {
       set({ timeLapse5HoursActive: false, timeLapse5HoursDone: true });
       inductionAudio.playSuccess();
+      clearResolvedSopViolation();
     }, 3500);
   },
 
   isReportCardOpen: false,
   setReportCardOpen: (open: boolean) => set({ isReportCardOpen: open }),
 
-  transformerBreakerOn: true,
+  transformerBreakerOn: false,
   masterPowerOn: false,
   emergencyTripped: false,
   materialKey: 'fc250',
@@ -1039,23 +1435,27 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setMasterPower: (on: boolean) => {
+    if (on && !checkSopPrerequisites(7, 'Mengaktifkan Control Power Kabinet')) return;
     const { transformerBreakerOn } = get();
     if (on && !transformerBreakerOn) {
-      set({ masterPowerOn: false });
+      set({ masterPowerOn: false, controlPowerKeyOn: false });
       return;
     }
     set({
       masterPowerOn: on,
+      controlPowerKeyOn: on,
       ...(on
         ? { tiltPowerOn: true }
         : {
             coilOn: false,
             powerSetpoint: 0,
+            potensioKw: 0,
             isTiltingForward: false,
             isTiltingBackward: false,
             tiltPowerOn: false,
           }),
     });
+    clearResolvedSopViolation();
   },
 
   triggerEmergencyStop: () => {
@@ -1063,13 +1463,25 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       emergencyTripped: true,
       coilOn: false,
       powerSetpoint: 0,
+      potensioKw: 0,
       isTiltingForward: false,
       isTiltingBackward: false,
     });
   },
 
   resetEmergencyStop: () => {
-    set({ emergencyTripped: false, emergencyVerified: true });
+    set((state) => ({
+      emergencyTripped: false,
+      emergencyVerified: true,
+      interlockFaultReason: null,
+      sim: state.coolingPumpSwitchOn
+        ? {
+            ...state.sim,
+            waterTripFault: false,
+            coilWaterTempC: Math.min(state.sim.coilWaterTempC, 32.0),
+          }
+        : state.sim,
+    }));
   },
 
   setMaterial: (key: string) => {
@@ -1097,19 +1509,41 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   setPowerSetpoint: (val: number) => {
     const clamped = Math.max(0, Math.min(val, 1));
     const kw = Math.round(clamped * 150);
+    const curState = get();
+    if (kw > curState.potensioKw && kw > 0) {
+      if (!checkSopPrerequisites(9, 'Menaikkan Setpoint Daya Tanur')) return;
+      if (kw > 15 && !curState.isPreheatDone) {
+        reportSopViolation(
+          10,
+          `Menaikkan Daya ke ${kw} kW Sebelum Pre-heating Selesai`,
+          'DANGER THERMAL SHOCK! Selesaikan Tahap 10/20 (tahan daya tepat di 10 kW selama 15 detik hingga selesai) sebelum menaikkan potensio.'
+        );
+        return;
+      }
+      if (kw > 15 && !checkSopPrerequisites(13, `Menaikkan Daya ke ${kw} kW`)) {
+        return;
+      }
+    }
     set((state) => {
       const updates: Partial<SimStoreState> = {
         powerSetpoint: clamped,
         potensioKw: kw,
+        shutdownPotensioZero: kw <= 0,
       };
-      if (kw <= 0) {
-        updates.shutdownPotensioZero = true;
-      }
       if (clamped <= 0.001 && state.coilOn) {
         updates.coilOn = false;
       }
+      if ((updates.coilOn ?? state.coilOn) && isHoldingPowerKw(kw)) {
+        updates.holdingPowerVerified = true;
+      } else if (kw > 40) {
+        updates.holdingPowerVerified = false;
+      }
+      if (kw <= 40 && state.interlockFaultReason?.startsWith(INTERLOCK_TAPPING_PREFIX)) {
+        updates.interlockFaultReason = null;
+      }
       return updates;
     });
+    clearResolvedSopViolation();
   },
 
   setPerformanceProfile: (profile: PerformanceProfile) => {
@@ -1234,6 +1668,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   startFurnace: () => {
+    if (!checkSopPrerequisites(8, 'Menekan Tombol START Inverter')) return;
     const {
       masterPowerOn,
       emergencyTripped,
@@ -1260,9 +1695,12 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
 
     set({
       coilOn: true,
+      ac1On: true,
       powerSetpoint: syncedPowerSetpoint,
+      ...(isHoldingPowerKw(currentKw) ? { holdingPowerVerified: true } : {}),
       interlockFaultReason: null,
     });
+    clearResolvedSopViolation();
   },
 
   stopFurnace: () => {
@@ -1306,6 +1744,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setIsRemoteHeld: (held: boolean) => {
+    if (held && !checkSopPrerequisites(16, 'Mengambil Remot Kemiringan Tanur')) return;
     set({
       isRemoteHeld: held,
       ...(held
@@ -1337,9 +1776,11 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   startTiltSystem: () => {
+    if (!checkSopPrerequisites(16, 'Menyalakan Sistem Hidrolik Tanur')) return;
     const { masterPowerOn, emergencyTripped } = get();
     if (!masterPowerOn || emergencyTripped) return;
     set({ tiltPowerOn: true, interlockFaultReason: null });
+    clearResolvedSopViolation();
   },
 
   stopTiltSystem: () => {
@@ -1347,7 +1788,8 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   toggleTiltPermit: () => {
-    const { masterPowerOn, emergencyTripped } = get();
+    const { masterPowerOn, emergencyTripped, tiltPermit } = get();
+    if (!tiltPermit && !checkSopPrerequisites(16, 'Mengaktifkan Izin Miring (Tilt Permit)')) return;
     if (!masterPowerOn || emergencyTripped) return;
     set((state) => ({
       tiltPermit: !state.tiltPermit,
@@ -1376,9 +1818,13 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setIsAparHeld: (held: boolean, dockId?: string) => {
+    const cur = get();
+    if (held && !cur.emergencyTripped && !cur.sim.waterTripFault && !cur.interlockFaultReason) {
+      if (!checkSopPrerequisites(3, 'Mengambil Tabung APAR')) return;
+    }
     set({
       isAparHeld: held,
-      heldAparDockId: held ? (dockId || 'dock-1') : null,
+      heldAparDockId: held ? (dockId || 'apar-dock-1') : null,
       ...(held ? {} : { isAparSpraying: false }),
     });
   },
@@ -1409,6 +1855,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setIsCraneRemoteHeld: (held: boolean) => {
+    if (held && !checkSopPrerequisites(16, 'Mengambil Remot Overhead Crane')) return;
     set({
       isCraneRemoteHeld: held,
       ...(held
@@ -1430,6 +1877,8 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   toggleCraneRemote: () => {
+    const cur = get();
+    if (!cur.isCraneRemoteHeld && !checkSopPrerequisites(16, 'Mengambil Remot Overhead Crane')) return;
     set((s) => {
       const next = !s.isCraneRemoteHeld;
       return {
@@ -1454,9 +1903,40 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   startTiltingForward: () => {
-    const { masterPowerOn, emergencyTripped, tiltPowerOn, tiltPermit } = get();
+    const st = get();
+    const { masterPowerOn, emergencyTripped, tiltPowerOn, tiltPermit, potensioKw, cranePosition } = st;
+    if (!checkSopPrerequisites(16, 'Memiringkan Tanur untuk Tapping')) return;
+    if (potensioKw > 40) {
+      reportSopViolation(
+        16,
+        'Memiringkan Tanur Saat Daya Masih Tinggi',
+        `${INTERLOCK_TAPPING_PREFIX} Daya masih ${potensioKw} kW (> 40 kW)! Turunkan potensio kabinet ke 35 kW (Holding Power) terlebih dahulu sebelum memiringkan tungku.`
+      );
+      set({
+        isTiltingForward: false,
+        interlockFaultReason: `${INTERLOCK_TAPPING_PREFIX} Daya masih ${potensioKw} kW (> 40 kW)! Turunkan potensio kabinet ke 35 kW (Holding Power) terlebih dahulu sebelum memiringkan tungku.`,
+      });
+      return;
+    }
+    const isLadleUnderSpout =
+      Math.hypot(cranePosition[0] - 0.0, cranePosition[2] - 1.16) <= 1.85 && cranePosition[1] <= 2.8;
+    if (!isLadleUnderSpout) {
+      reportSopViolation(
+        17,
+        'Memiringkan Tanur Tanpa Ladel di Bawah Moncong',
+        'Tahap 17/20 BAHAYA TUMPAHAN LOGAM CAIR! Posisikan ladel tepat di depan moncong tanur [X: 0.0m, Z: 1.16m] menggunakan Remot Crane terlebih dahulu.'
+      );
+      return;
+    }
     if (!masterPowerOn || emergencyTripped || !tiltPowerOn || !tiltPermit) return;
-    set({ isTiltingForward: true, isTiltingBackward: false });
+    set((state) => ({
+      isTiltingForward: true,
+      isTiltingBackward: false,
+      ...(state.interlockFaultReason?.startsWith(INTERLOCK_TAPPING_PREFIX)
+        ? { interlockFaultReason: null }
+        : {}),
+    }));
+    clearResolvedSopViolation();
   },
 
   stopTiltingForward: () => {
@@ -1474,11 +1954,29 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setTiltAngle: (angle: number) => {
-    set({ tiltAngle: Math.max(0, Math.min(90, angle)) });
+    const safeAngle = Number.isFinite(angle) ? angle : 0;
+    set({ tiltAngle: Math.max(0, Math.min(90, safeAngle)) });
   },
 
   setLadleTiltDeg: (deg: number) => {
     const clamped = Math.max(0, Math.min(90, Number.isFinite(deg) ? deg : 0));
+    const cur = get();
+    if (clamped > cur.ladleTiltDeg) {
+      if (clamped > 10 && !checkSopPrerequisites(17, 'Memiringkan Roda Kemudi Ladel')) return;
+      if (clamped >= 24) {
+        const [cx, , cz] = cur.cranePosition;
+        const isAtSingleMold = Math.hypot(cx - 7.8, cz - 0.0) <= 2.2 || Math.hypot(cx - 7.8, cz - 1.2) <= 1.1;
+        const isAtIngotMold = cur.pouringTarget === 'mold' && Math.hypot(cx - 0.0, cz - 0.96) <= 1.4;
+        if (!isAtSingleMold && !isAtIngotMold) {
+          reportSopViolation(
+            18,
+            'Menuang Ladel di Luar Area Cetakan',
+            'Tahap 18/20 BAHAYA TUANG! Pindahkan ladel menggunakan Remot Crane ke atas Cetakan Pasir Tunggal [X: 7.8m, Z: 0.0m] terlebih dahulu sebelum membuka sudut tuang >= 26°.'
+          );
+          return;
+        }
+      }
+    }
     set({ ladleTiltDeg: clamped });
   },
 
@@ -1487,6 +1985,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setIsLadleControlOpen: (open: boolean) => {
+    if (open && !checkSopPrerequisites(17, 'Membuka Pengaturan Kemiringan Ladel')) return;
     set({ isLadleControlOpen: open });
   },
 
@@ -1505,6 +2004,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setCraneDestination: (dest: CraneDestination) => {
+    if (dest !== 'manual' && !checkSopPrerequisites(16, 'Menggerakkan Crane Ladel')) return;
     if (dest !== 'manual') {
       const pos = CRANE_PRESET_POSITIONS[dest];
       set({ craneDestination: dest, craneTargetPosition: [...pos] });
@@ -1518,6 +2018,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
 
   setCraneMoveDir: (axis: 'x' | 'y' | 'z', dir: number) => {
+    if (dir !== 0 && !checkSopPrerequisites(16, 'Menggerakkan Crane Ladel')) return;
     set((state) => ({
       craneDestination: 'manual',
       craneMoveDirs: { ...state.craneMoveDirs, [axis]: dir },
@@ -1539,19 +2040,19 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
         return { isLadlePouringToMold: false };
       }
 
-      const effectiveMass = Math.max(state.sim.ladleMetalMassKg, state.ladleFilledFraction * 160.0);
+      const effectiveMass = Math.max(state.sim.ladleMetalMassKg, state.ladleFilledFraction * 200.0);
       if (effectiveMass <= 0.2) {
         return { isLadlePouringToMold: false };
       }
 
       // Convert fractional pour amount to mass kg
-      const transferKg = Math.min(effectiveMass, amount * 120.0);
+      const transferKg = Math.min(effectiveMass, amount * 95.0);
       const newLadleMass = Math.max(0, effectiveMass - transferKg);
-      const newLadleFraction = Math.max(0, newLadleMass / 160.0);
+      const newLadleFraction = Math.max(0, newLadleMass / 200.0);
 
       const mold = state.molds[moldType] || { fillLevel: 0, isCooling: false, isSolid: false };
-      const newFill = Math.min(1.0, mold.fillLevel + (transferKg / 60.0));
-      const newSingleFill = Math.min(1.0, state.singleMoldFillLevel + (transferKg / 60.0));
+      const newFill = Math.min(1.0, mold.fillLevel + transferKg / 90.0);
+      const newSingleFill = Math.min(1.0, state.singleMoldFillLevel + transferKg / 90.0);
 
       return {
         ladleFilledFraction: newLadleFraction,
@@ -1620,6 +2121,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       slagCoagulantAdded: false,
       chemSampleVerified: false,
       ladlePreheatedVerified: false,
+      holdingPowerVerified: false,
       fcdReactionActive: false,
       singleMoldFillLevel: 0.0,
       pigMoldFillLevel: 0.0,
@@ -1670,6 +2172,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       tiltPermit: false,
       currentSopStepIndex: 0,
       sopStepCompletedMap: {},
+      sopViolationAlert: null,
       cameraPreset: 'ppe-rack',
       cameraMode: 'pov',
       joystickVector: { x: 0, y: 0 },
@@ -1679,6 +2182,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       isHeatModalOpen: false,
       isMeltingJobSheetOpen: false,
       isAparModalOpen: false,
+      activeAparDockId: null,
       isScrapSortingModalOpen: false,
       isSequentialChargingModalOpen: false,
       isAparHeld: false,
@@ -1740,10 +2244,14 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   setActiveClue: (clue: string | null) => set({ activeClue: clue }),
   isSopPanelOpen: false,
   setIsSopPanelOpen: (open: boolean) => set({ isSopPanelOpen: open }),
+  sopViolationAlert: null,
+  reportSopViolation,
+  clearSopViolation: () => set({ sopViolationAlert: null }),
 
   // Pyrometer Lance
   isLanceHeld: false,
   setIsLanceHeld: (held: boolean) => {
+    if (held && !checkSopPrerequisites(15, 'Mengambil Pirometer Celup')) return;
     set({
       isLanceHeld: held,
       heldTool: held ? 'lance' : 'none',
@@ -1763,6 +2271,18 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   isLanceDipping: false,
   isHoldingLanceDip: false,
   setIsHoldingLanceDip: (holding: boolean) => {
+    if (holding) {
+      if (!checkSopPrerequisites(15, 'Mencelupkan Sensor Pirometer')) return;
+      const cur = get();
+      if (cur.potensioKw > 40 || !cur.coilOn || !isHoldingPowerKw(cur.potensioKw)) {
+        reportSopViolation(
+          16,
+          'Mencelupkan Pirometer Sebelum Daya Holding 35 kW',
+          `Tahap 16/20 salah urutan! Turunkan daya kabinet inverter ke 35 kW (Holding 30-40 kW, saat ini ${Math.round(cur.potensioKw)} kW) sebelum mencelupkan pirometer.`
+        );
+        return;
+      }
+    }
     set({ isHoldingLanceDip: holding });
   },
   lanceManualDepth: 0.0,
@@ -1771,17 +2291,36 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   },
   recordImmersionReading: (tempC: number) => {
     const s = get();
+    if (!checkSopPrerequisites(15, 'Merekam Suhu Pirometer')) return;
+    if (s.potensioKw > 40 || !s.coilOn || !isHoldingPowerKw(s.potensioKw)) {
+      reportSopViolation(
+        16,
+        'Mengukur Suhu Saat Daya Bukan 35 kW Holding',
+        `Tahap 16/20 salah urutan! Turunkan daya ke 35 kW Holding terlebih dahulu (saat ini ${Math.round(s.potensioKw)} kW).`
+      );
+      return;
+    }
     inductionAudio.playBeep();
     set({
       immersionTempC: tempC,
       lastImmersionReading: { tempC, timeSec: s.sim.simTimeSeconds },
     });
+    clearResolvedSopViolation();
   },
   immersionTempC: null,
   lastImmersionReading: null,
   triggerLanceDip: () => {
     const s = get();
     if (s.isLanceDipping) return;
+    if (!checkSopPrerequisites(15, 'Mencelupkan Sensor Pirometer')) return;
+    if (s.potensioKw > 40 || !s.coilOn || !isHoldingPowerKw(s.potensioKw)) {
+      reportSopViolation(
+        16,
+        'Mencelupkan Pirometer Sebelum Daya Holding 35 kW',
+        `Tahap 16/20 salah urutan! Turunkan daya kabinet inverter ke 35 kW (Holding 30-40 kW, saat ini ${Math.round(s.potensioKw)} kW) terlebih dahulu.`
+      );
+      return;
+    }
     inductionAudio.resume();
     inductionAudio.playClick();
     set({ isLanceHeld: true, isLanceDipping: true, cameraPreset: 'lance', lanceManualDepth: 1.0 });
@@ -1794,6 +2333,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
         immersionTempC: measured,
         lastImmersionReading: { tempC: measured, timeSec: currentSim.simTimeSeconds },
       });
+      clearResolvedSopViolation();
     }, 2000);
 
     setTimeout(() => {
@@ -1823,6 +2363,18 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
   // Handheld Foundry Tools System (Exclusive: Lance / Shovel / Skimmer)
   heldTool: 'none',
   setHeldTool: (tool: 'none' | 'lance' | 'shovel' | 'skimmer') => {
+    if (tool === 'lance' && !checkSopPrerequisites(15, 'Mengambil Pirometer Celup')) return;
+    if ((tool === 'shovel' || tool === 'skimmer') && !checkSopPrerequisites(14, `Mengambil ${tool === 'shovel' ? 'Skop Koagulan' : 'Serokan Terak'}`)) {
+      return;
+    }
+    if (tool === 'skimmer' && !get().slagCoagulantAdded) {
+      reportSopViolation(
+        15,
+        'Mengambil Serokan Terak Sebelum Penaburan Koagulan',
+        'Tahap 15/20 salah urutan! Gunakan Skop Koagulan untuk menaburkan bubuk pengikat terak terlebih dahulu sebelum mengambil Serokan Terak.'
+      );
+      return;
+    }
     set({
       heldTool: tool,
       isLanceHeld: tool === 'lance',
@@ -1840,44 +2392,57 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
     });
   },
   isCoagulantModalOpen: false,
-  setCoagulantModalOpen: (open: boolean) => set({ isCoagulantModalOpen: open }),
+  setCoagulantModalOpen: (open: boolean) => {
+    if (open && !checkSopPrerequisites(14, 'Mengambil Bubuk Koagulan')) return;
+    set({ isCoagulantModalOpen: open });
+  },
   coagulantDoseKg: 1.0,
   setCoagulantDoseKg: (kg: number) => set({ coagulantDoseKg: kg }),
   isShovelFilled: false,
   setIsShovelFilled: (filled: boolean) => set({ isShovelFilled: filled }),
   setPotensioHolding35Kw: () => {
+    if (!checkSopPrerequisites(15, 'Menurunkan Daya ke 35 kW Holding')) return;
     inductionAudio.resume();
     inductionAudio.playClick();
-    set({
+    set((state) => ({
       potensioKw: 35,
       powerSetpoint: 35 / 150,
+      shutdownPotensioZero: false,
+      holdingPowerVerified: true,
       coilOn: true,
       ac1On: true,
       masterPowerOn: true,
       controlPowerKeyOn: true,
-    });
+      ...(state.interlockFaultReason?.startsWith(INTERLOCK_TAPPING_PREFIX)
+        ? { interlockFaultReason: null }
+        : {}),
+    }));
+    clearResolvedSopViolation();
   },
 
   // Quick Melting 60s Fast-Forward
   isMeltingFastForward: false,
   meltingCountdown: 60,
   triggerQuickMelt60s: () => {
+    const state = get();
+    if (!canTriggerQuickMelt60s(state)) return;
     inductionAudio.resume();
     inductionAudio.playClick();
     set({
       isMeltingFastForward: true,
       meltingCountdown: 60,
-      potensioKw: 150,
-      powerSetpoint: 1.0,
-      coilOn: true,
-      ac1On: true,
-      masterPowerOn: true,
-      controlPowerKeyOn: true,
-      chargingStep: 3,
-      furnaceChargedFraction: 1.0,
-      furnaceMetalMassKg: 250,
+      panelBreakerOn: true,
+      transformerBreakerOn: true,
+      coolingTowerSwitchOn: true,
+      coolingPumpSwitchOn: true,
+      isWaterPumpRunning: true,
+      waterPressureBar: Math.max(state.waterPressureBar, 3.2),
+      chargingStep: Math.max(state.chargingStep, 3),
+      furnaceChargedFraction: Math.max(state.furnaceChargedFraction, 1.0),
+      furnaceMetalMassKg: Math.max(state.furnaceMetalMassKg, 250),
       isColdChargeLoaded: true,
       isAlloysAdded: true,
+      interlockFaultReason: null,
     });
   },
 
@@ -1908,7 +2473,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       coilOn: isEffectiveCoilOn,
       powerSetpoint: isEffectiveCoilOn ? state.powerSetpoint : 0,
       timeScale: state.timeScale,
-      isWaterPumpRunning: true,
+      isWaterPumpRunning: state.coolingPumpSwitchOn,
       isHpuRunning: true,
       isLadlePreheaterActive: true,
       tiltAngleDeg: state.tiltAngle,
@@ -1917,15 +2482,16 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
 
     const newSim = stepSimulation(state.sim, dtRealSeconds, inputs, state.selectedMaterial);
 
-    // 2b. 60-second Fast-Forward Melting Override
+    // 2b. 60-second Fast-Forward Melting Override (adapts target temperature to active Job Order, e.g. 1510-1520°C for FCD)
     let newCountdown = state.meltingCountdown;
     let newFastForward = state.isMeltingFastForward;
+    const jobTargetTemp = JOB_ORDER_PRESETS[state.jobOrder]?.targetTempC ?? 1450;
 
     if (newFastForward) {
       newCountdown = Math.max(0, newCountdown - dtRealSeconds);
       const progress = Math.min(1.0, (60 - newCountdown) / 60);
 
-      const targetMeltTemp = 1450;
+      const targetMeltTemp = Math.max(1450, jobTargetTemp + 10);
       const baseTemp = 25;
       const targetTemp = baseTemp + progress * (targetMeltTemp - baseTemp);
 
@@ -1943,7 +2509,7 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
 
       if (progress >= 1.0) {
         newSim.phase = 'Liquid';
-        newSim.temperatureC = Math.max(newSim.temperatureC, 1450);
+        newSim.temperatureC = Math.max(newSim.temperatureC, targetMeltTemp);
         newSim.meltFraction = 1.0;
         newSim.enthalpyJ = H_l + m * mat.specificHeatLiquid * Math.max(0, newSim.temperatureC - mat.meltingPointC);
         newFastForward = false;
@@ -1964,8 +2530,10 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
     // Prevents artificial re-freezing between melting, deslagging, pyrometer dipping, and tapping
     if (!newFastForward && state.chargingStep >= 3 && (state.sim.meltFraction >= 0.90 || state.sim.temperatureC >= 1200)) {
       if (state.potensioKw >= 20 || state.coilOn || state.tiltAngle >= 20.0) {
-        if (newSim.temperatureC < 1380) {
-          newSim.temperatureC = Math.max(newSim.temperatureC, 1420);
+        const minHoldTemp = Math.max(1380, jobTargetTemp - 10);
+        const holdTargetTemp = Math.max(1420, jobTargetTemp + 5);
+        if (newSim.temperatureC < minHoldTemp) {
+          newSim.temperatureC = Math.max(newSim.temperatureC, holdTargetTemp);
           newSim.meltFraction = 1.0;
           newSim.phase = 'Liquid';
           const m = state.furnaceMetalMassKg || 250;
@@ -1978,12 +2546,13 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
     }
 
     // 3. Tilting Mechanical Motion
-    let currentTilt = state.tiltAngle;
+    const safeDt = Number.isFinite(dtRealSeconds) ? Math.max(0, Math.min(dtRealSeconds, 0.1)) : 0;
+    let currentTilt = Number.isFinite(state.tiltAngle) ? Math.max(0, Math.min(90, state.tiltAngle)) : 0;
     const tiltSpeedDegPerSec = 16.0;
-    if (canTilt && state.isTiltingForward) {
-      currentTilt = Math.min(90.0, currentTilt + tiltSpeedDegPerSec * dtRealSeconds);
+    if (canTilt && state.isTiltingForward && state.potensioKw <= 40) {
+      currentTilt = Math.min(90.0, currentTilt + tiltSpeedDegPerSec * safeDt);
     } else if (canTilt && state.isTiltingBackward) {
-      currentTilt = Math.max(0.0, currentTilt - tiltSpeedDegPerSec * dtRealSeconds);
+      currentTilt = Math.max(0.0, currentTilt - tiltSpeedDegPerSec * safeDt);
     }
 
     // 4. Physical Pouring Mechanics & Mass Conservation
@@ -2072,9 +2641,11 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       }
     }
 
-    // 6. Validate SOP criteria (21 Scenes from Storyboard Revisi)
+    // 6. Validate SOP criteria (20 Scenes from Storyboard Revisi)
     let updatedStepIndex = state.currentSopStepIndex;
     let updatedCompletedMap = state.sopStepCompletedMap;
+    let shouldOpenReportCard = false;
+    let shouldPlayFanfare = false;
 
     if (state.isSopMode && !state.sopStepCompletedMap[state.currentSopStepIndex + 1]) {
       const stepIdx = state.currentSopStepIndex;
@@ -2171,28 +2742,32 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
             stepJustPassed = true;
           }
           break;
-        case 15:
-          // Scene 5.2: Pengukuran Suhu Pirometer Sesuai Target Job Order
+        case 15: {
+          // Scene 5.2: Turunkan Daya ke 35 kW (Holding 30-40 kW) lalu Ukur Suhu Pirometer
           const currentOrderDetails = JOB_ORDER_PRESETS[state.jobOrder];
           const minTargetTemp = currentOrderDetails
             ? currentOrderDetails.targetTempC - currentOrderDetails.targetToleranceC
             : 1370;
-          if (state.immersionTempC !== null && state.immersionTempC >= minTargetTemp) {
+          const isHoldingReady =
+            (state.holdingPowerVerified || (state.coilOn && isHoldingPowerKw(state.potensioKw))) &&
+            state.potensioKw <= 40;
+          if (isHoldingReady && state.immersionTempC !== null && state.immersionTempC >= minTargetTemp) {
             stepJustPassed = true;
           }
           break;
+        }
         case 16:
-          // Scene 5.3: Preheating Ladel & Tapping Hidrolik >= 60%
-          if ((newLadlePreheatedVerified || state.isLadlePreheaterActive) && newLadleFraction >= 0.60) {
+          // Scene 5.3: Preheating Ladel & Tapping Hidrolik >= 60% (Daya harus Holding <= 40 kW)
+          if (state.potensioKw <= 40 && (newLadlePreheatedVerified || state.isLadlePreheaterActive) && newLadleFraction >= 0.60) {
             newLadlePreheatedVerified = true;
             stepJustPassed = true;
           }
           break;
         case 17: {
-          // Scene 5.4: Penuangan Kontinu ke 1 Cetakan Pasir Tunggal >= 90% DAN Ladel Dikembalikan ke Posisi Semula (Standby [4.0, 0, 0])
+          // Scene 5.4: Penuangan Kontinu ke 1 Cetakan Pasir Tunggal >= 90% DAN Ladel Tegak & Dikembalikan ke Posisi Semula (Standby [4.0, 0, 0])
           const [cx, , cz] = state.cranePosition;
           const isReturnedToStandby =
-            Math.hypot(cx - 4.0, cz - 0.0) <= 1.25 && !state.isLadlePouringToMold;
+            Math.hypot(cx - 4.0, cz - 0.0) <= 1.25 && !state.isLadlePouringToMold && state.ladleTiltDeg <= 10;
           if (state.singleMoldFillLevel >= 0.90 && isReturnedToStandby) {
             stepJustPassed = true;
           }
@@ -2211,10 +2786,10 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
           break;
         case 19:
           // Scene 6.5: Pendinginan ± 5 Jam Selesai & Pompa Cooling Dimatikan
-          if (state.timeLapse5HoursDone && state.shutdownCoolingPumpOff) {
+          if (state.timeLapse5HoursDone && state.shutdownCoolingPumpOff && !state.coolingPumpSwitchOn) {
             stepJustPassed = true;
-            set({ isReportCardOpen: true });
-            inductionAudio.playFanfare();
+            shouldOpenReportCard = true;
+            shouldPlayFanfare = true;
           }
           break;
       }
@@ -2226,11 +2801,16 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       }
     }
 
-    // 7. Throttled UI State Commit (10 Hz / every 100ms or discrete state changes)
+    const triggeredWaterFault = newSim.waterTripFault && !state.sim.waterTripFault;
+    const isCompletedMapChanged = updatedCompletedMap !== state.sopStepCompletedMap;
+
+    // 7. Throttled UI State Commit (10 Hz / every 125ms or discrete state changes)
     const now = performance.now();
     const isStateChanged =
       canPour !== state.isPouringStreamActive ||
       stepIdxChanged(state.currentSopStepIndex, updatedStepIndex) ||
+      isCompletedMapChanged ||
+      shouldOpenReportCard ||
       (newSim.waterTripFault !== state.sim.waterTripFault) ||
       (newFastForward !== state.isMeltingFastForward);
 
@@ -2252,7 +2832,19 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
         isPreheatDone: newIsPreheatDone,
         isMeltingFastForward: newFastForward,
         meltingCountdown: newCountdown,
+        ...(triggeredWaterFault
+          ? {
+              coilOn: false,
+              interlockFaultReason:
+                'PROTEKSI AIR PENDINGIN: Pompa Air Pendingin mati atau suhu air > 55°C! Nyalakan Pompa Sistem Cooling di dinding lalu tekan RESET.',
+            }
+          : {}),
+        ...(shouldOpenReportCard ? { isReportCardOpen: true } : {}),
       });
+      if (shouldPlayFanfare) {
+        inductionAudio.playFanfare();
+      }
+      clearResolvedSopViolation();
     } else {
       // Keep store state in sync for direct 3D access via getState() without re-rendering React
       state.sim = newSim;
@@ -2268,7 +2860,8 @@ export const useSimStore = create<SimStoreState>((set, get) => ({
       state.meltingCountdown = newCountdown;
     }
   },
-}));
+  });
+});
 
 function stepIdxChanged(a: number, b: number) {
   return a !== b;

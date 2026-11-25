@@ -38,12 +38,21 @@ export const HeavySteelCastingMold: React.FC<HeavySteelCastingMoldProps> = ({
   }, [fillLevel, isCooling, isSolid, moldType, setMoldState]);
 
   useFrame((_, delta) => {
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
     // Animate Cope (Top half of mold) opening if solid
     if (copeRef.current) {
       if (isSolid) {
-        copeRef.current.position.y = THREE.MathUtils.lerp(copeRef.current.position.y, 2.8, delta * 1.5);
+        copeRef.current.position.y = THREE.MathUtils.lerp(
+          copeRef.current.position.y,
+          2.8,
+          1 - Math.exp(-1.5 * safeDelta)
+        );
       } else {
-        copeRef.current.position.y = THREE.MathUtils.lerp(copeRef.current.position.y, 0.44, delta * 3.0);
+        copeRef.current.position.y = THREE.MathUtils.lerp(
+          copeRef.current.position.y,
+          0.44,
+          1 - Math.exp(-3.0 * safeDelta)
+        );
       }
     }
 
@@ -55,7 +64,11 @@ export const HeavySteelCastingMold: React.FC<HeavySteelCastingMoldProps> = ({
           if ((child as THREE.Mesh).isMesh && (child as THREE.Mesh).material) {
             const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
             if (mat.emissive && mat.emissive.r > 0 && mat.emissiveIntensity !== undefined) {
-              mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, 0.05, delta * 0.45);
+              mat.emissiveIntensity = THREE.MathUtils.lerp(
+                mat.emissiveIntensity,
+                0.05,
+                1 - Math.exp(-0.45 * safeDelta)
+              );
             }
           }
         });
@@ -113,7 +126,11 @@ export const HeavySteelCastingMold: React.FC<HeavySteelCastingMoldProps> = ({
         const mat = steamRef.current.material as THREE.MeshBasicMaterial;
         // Fade out steam after solidifying
         const targetOpacity = isSolid ? 0 : (isCooling ? 0.6 : Math.min(0.28, fillLevel * 0.35));
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOpacity, delta * 0.5);
+        mat.opacity = THREE.MathUtils.lerp(
+          mat.opacity,
+          targetOpacity,
+          1 - Math.exp(-0.5 * safeDelta)
+        );
         if (isSolid && mat.opacity < 0.01) {
           steamRef.current.visible = false;
         }

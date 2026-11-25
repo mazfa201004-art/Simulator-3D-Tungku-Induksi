@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
@@ -353,13 +354,32 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
         </Text>
         <Text
           position={[0, -0.075, 0.01]}
-          fontSize={0.015}
+          fontSize={heldTool === 'lance' || isLanceHeld ? 0.020 : 0.015}
           color={heldTool === 'lance' || isLanceHeld ? '#facc15' : '#38bdf8'}
           anchorX="center"
           fontWeight="bold"
         >
-          {heldTool === 'lance' || isLanceHeld ? '[KLIK GANTUNG]' : '[TERPASANG]'}
+          {heldTool === 'lance' || isLanceHeld ? '[KLIK HOOK 1 GANTUNG]' : '[TERPASANG]'}
         </Text>
+
+        {/* Visual Drop-Zone Highlight Ring when holding thermometer */}
+        {(heldTool === 'lance' || isLanceHeld) && (
+          <mesh position={[0, -0.14, 0.012]}>
+            <ringGeometry args={[0.13, 0.148, 28]} />
+            <meshBasicMaterial
+              color={hoveredObject === 'hook-lance' ? '#38bdf8' : '#facc15'}
+              transparent
+              opacity={hoveredObject === 'hook-lance' ? 0.95 : 0.65}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        )}
+
+        {/* Generous Invisible Hit Collider for Hook 1 slot (pick up or hang back reliably) */}
+        <mesh name="INT_Hook1_BayCollider" position={[0, -0.14, 0.06]}>
+          <boxGeometry args={[0.38, 0.62, 0.28]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
       </group>
 
       {/* ===================================================================== */}

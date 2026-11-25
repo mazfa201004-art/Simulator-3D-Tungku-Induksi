@@ -232,7 +232,7 @@ export const FireExtinguisher: React.FC<FireExtinguisherProps> = ({
             inductionAudio.resume();
             inductionAudio.playClick();
             verifyAparOnly();
-            setAparModalOpen(true);
+            setAparModalOpen(true, id);
           }}
         >
           {/* Suspension Wire */}
@@ -303,13 +303,13 @@ export const FireExtinguisher: React.FC<FireExtinguisherProps> = ({
             inductionAudio.resume();
             inductionAudio.playClick();
             verifyAparOnly();
-            setAparModalOpen(true);
+            setAparModalOpen(true, id);
           }}
           onPointerOver={(e) => {
             e.stopPropagation();
             setHovered(true);
             document.body.style.cursor = 'pointer';
-            setActiveHoverObject('APAR 6 kg • Tekanan Manometer: 16.5 Bar (Zona Hijau Normal) — Klik untuk Inspeksi / Ambil APAR');
+            setActiveHoverObject('APAR 6 kg • Tekanan Manometer: 16.5 Bar (Zona Hijau Normal) - Klik untuk Inspeksi / Ambil APAR');
           }}
           onPointerOut={(e) => {
             e.stopPropagation();

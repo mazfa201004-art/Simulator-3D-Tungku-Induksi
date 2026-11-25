@@ -23,12 +23,10 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
   rotation = [0, 0, 0],
 }) => {
   const jobOrder = useSimStore((s) => s.jobOrder);
-  const singleMoldFillLevel = useSimStore((s) => s.singleMoldFillLevel);
-  const pigMoldFillLevel = useSimStore((s) => s.pigMoldFillLevel);
+  const isReadyToSolidify = useSimStore((s) => s.singleMoldFillLevel >= 0.98);
   const isSingleMoldSolid = useSimStore((s) => s.isSingleMoldSolid);
   const isSingleMoldCooling = useSimStore((s) => s.isSingleMoldCooling);
   const setSingleMoldState = useSimStore((s) => s.setSingleMoldState);
-  const isLadlePouringToMold = useSimStore((s) => s.isLadlePouringToMold);
   const trigger3DInspectionScan = useSimStore((s) => s.trigger3DInspectionScan);
   const activeInspectionScanPoint = useSimStore((s) => s.activeInspectionScanPoint);
   const isInspectionMoldDone = useSimStore((s) => s.inspection.mold);
@@ -47,18 +45,19 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
   const productTitle = currentOrder ? `${currentOrder.productName} (${currentOrder.id})` : 'Produk Pengecoran';
 
   useEffect(() => {
-    if (singleMoldFillLevel >= 0.98 && !isSingleMoldCooling && !isSingleMoldSolid) {
+    if (isReadyToSolidify && !isSingleMoldCooling && !isSingleMoldSolid) {
       setSingleMoldState({ isCooling: true });
       inductionAudio.playSuccess();
       const timer = setTimeout(() => {
         setSingleMoldState({ isCooling: false, isSolid: true });
         inductionAudio.playFanfare();
-      }, 4000);
+      }, 2400);
       return () => clearTimeout(timer);
     }
-  }, [singleMoldFillLevel, isSingleMoldCooling, isSingleMoldSolid, setSingleMoldState]);
+  }, [isReadyToSolidify, isSingleMoldCooling, isSingleMoldSolid, setSingleMoldState]);
 
   useFrame((_, delta) => {
+    const { singleMoldFillLevel, pigMoldFillLevel, isLadlePouringToMold } = useSimStore.getState();
     // Animate Cope (Top flask) lifting up when solid
     if (copeRef.current) {
       const targetY = isSingleMoldSolid ? 2.5 : 0.44;

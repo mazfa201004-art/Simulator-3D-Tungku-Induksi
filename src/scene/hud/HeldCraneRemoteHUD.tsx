@@ -2,17 +2,92 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
 import { LadleSteeringHUD } from './LadleSteeringHUD';
+import { useViewportProfile } from './useViewportProfile';
 
-function detectMobileViewport(): { isMobile: boolean; isShortLandscape: boolean } {
-  if (typeof window === 'undefined') return { isMobile: false, isShortLandscape: false };
-  const isNarrow = window.innerWidth <= 840;
-  const isShortLandscape = window.innerHeight <= 520 && window.innerWidth <= 960;
-  const isTouch = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  return {
-    isMobile: isNarrow || isShortLandscape || isTouch,
-    isShortLandscape,
-  };
-}
+const DIR_BUTTONS: Array<{
+  axis: 'x' | 'y' | 'z';
+  dir: number;
+  key: string;
+  icon: string;
+  label: string;
+  activeBg: string;
+  activeBorder: string;
+}> = [
+  { axis: 'y', dir: 1, key: 'up', icon: '▲', label: 'HOIST UP', activeBg: '#15803d', activeBorder: '#4ade80' },
+  { axis: 'y', dir: -1, key: 'down', icon: '▼', label: 'HOIST DOWN', activeBg: '#15803d', activeBorder: '#4ade80' },
+  { axis: 'x', dir: -1, key: 'left', icon: '◀', label: 'TROLLEY L', activeBg: '#0369a1', activeBorder: '#38bdf8' },
+  { axis: 'x', dir: 1, key: 'right', icon: '▶', label: 'TROLLEY R', activeBg: '#0369a1', activeBorder: '#38bdf8' },
+  { axis: 'z', dir: 1, key: 'fwd', icon: '▲▲', label: 'BRIDGE FWD', activeBg: '#b45309', activeBorder: '#f59e0b' },
+  { axis: 'z', dir: -1, key: 'rev', icon: '▼▼', label: 'BRIDGE REV', activeBg: '#b45309', activeBorder: '#f59e0b' },
+];
+
+/**
+ * Isolated telemetry readout so crane motion only updates coordinates, never re-renders jog buttons.
+ */
+const CraneTelemetryStatus: React.FC = React.memo(() => {
+  const cranePosition = useSimStore((s) => s.cranePosition);
+  const isMoldFull = useSimStore((s) => s.singleMoldFillLevel >= 0.90);
+  const currentSopStepIndex = useSimStore((s) => s.currentSopStepIndex);
+
+  const distToStandby = Math.hypot(cranePosition[0] - 4.0, cranePosition[2] - 0.0);
+  const isAtStandby = distToStandby <= 1.25;
+  const needReturnAfterPour = isMoldFull || currentSopStepIndex === 17;
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        background:
+          needReturnAfterPour && isAtStandby
+            ? 'rgba(16, 185, 129, 0.22)'
+            : needReturnAfterPour && isMoldFull
+            ? 'rgba(245, 158, 11, 0.22)'
+            : '#0f172a',
+        border: `1px solid ${
+          needReturnAfterPour && isAtStandby
+            ? '#22c55e'
+            : needReturnAfterPour && isMoldFull
+            ? '#facc15'
+            : '#334155'
+        }`,
+        borderRadius: '6px',
+        padding: '4px 6px',
+        boxSizing: 'border-box',
+        color: '#f8fafc',
+        fontSize: '7.5px',
+        lineHeight: 1.35,
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: '#38bdf8' }}>
+        <span>POSISI CRANE:</span>
+        <span>
+          X:{cranePosition[0].toFixed(1)} Y:{cranePosition[1].toFixed(1)} Z:{cranePosition[2].toFixed(1)}
+        </span>
+      </div>
+      {isMoldFull && (
+        <div
+          style={{
+            marginTop: '2px',
+            fontWeight: 800,
+            color: isAtStandby ? '#4ade80' : '#fde047',
+          }}
+        >
+          {isAtStandby
+            ? '✓ LADEL DI POSISI SEMULA (STANDBY)'
+            : `KEMBALIKAN KE X:4.0 Z:0.0 (${
+                cranePosition[0] > 4.6
+                  ? 'Tekan ◀ TROLLEY L'
+                  : cranePosition[0] < 3.4
+                  ? 'Tekan ▶ TROLLEY R'
+                  : cranePosition[2] > 0.6
+                  ? 'Tekan ▼▼ BRIDGE REV'
+                  : 'Tekan ▲▲ BRIDGE FWD'
+              })`}
+        </div>
+      )}
+    </div>
+  );
+});
 
 /**
  * Remote controller interface for the overhead crane (Telecrane F24-6D),
@@ -23,19 +98,10 @@ export const HeldCraneRemoteHUD: React.FC = () => {
   const isLadleControlOpen = useSimStore((s) => s.isLadleControlOpen);
   const setIsCraneRemoteHeld = useSimStore((s) => s.setIsCraneRemoteHeld);
   const setCraneMoveDir = useSimStore((s) => s.setCraneMoveDir);
-  const cranePosition = useSimStore((s) => s.cranePosition);
-  const singleMoldFillLevel = useSimStore((s) => s.singleMoldFillLevel);
-  const currentSopStepIndex = useSimStore((s) => s.currentSopStepIndex);
 
   const [activeButtons, setActiveButtons] = useState<Record<string, boolean>>({});
   const [isMinimized, setIsMinimized] = useState(false);
-  const [viewport, setViewport] = useState(detectMobileViewport);
-
-  useEffect(() => {
-    const handleResize = () => setViewport(detectMobileViewport());
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const { isMobile, isShortLandscape } = useViewportProfile();
 
   const clearAllDirs = useCallback(() => {
     setActiveButtons({});
@@ -50,8 +116,6 @@ export const HeldCraneRemoteHUD: React.FC = () => {
   }, [clearAllDirs]);
 
   if (!isCraneRemoteHeld && !isLadleControlOpen) return null;
-
-  const { isMobile, isShortLandscape } = viewport;
 
   const handlePressDir = (
     e: React.PointerEvent<HTMLButtonElement>,
@@ -92,42 +156,25 @@ export const HeldCraneRemoteHUD: React.FC = () => {
     setCraneMoveDir(axis, 0);
   };
 
-  const distToStandby = Math.hypot(cranePosition[0] - 4.0, cranePosition[2] - 0.0);
-  const isAtStandby = distToStandby <= 1.25;
-  const needReturnAfterPour = singleMoldFillLevel >= 0.90 || currentSopStepIndex === 17;
-
-  const dirButtons: Array<{
-    axis: 'x' | 'y' | 'z';
-    dir: number;
-    key: string;
-    icon: string;
-    label: string;
-    activeBg: string;
-    activeBorder: string;
-  }> = [
-    { axis: 'y', dir: 1, key: 'up', icon: '▲', label: 'HOIST UP', activeBg: '#15803d', activeBorder: '#4ade80' },
-    { axis: 'y', dir: -1, key: 'down', icon: '▼', label: 'HOIST DOWN', activeBg: '#15803d', activeBorder: '#4ade80' },
-    { axis: 'x', dir: -1, key: 'left', icon: '◀', label: 'TROLLEY L', activeBg: '#0369a1', activeBorder: '#38bdf8' },
-    { axis: 'x', dir: 1, key: 'right', icon: '▶', label: 'TROLLEY R', activeBg: '#0369a1', activeBorder: '#38bdf8' },
-    { axis: 'z', dir: 1, key: 'fwd', icon: '▲▲', label: 'BRIDGE FWD', activeBg: '#b45309', activeBorder: '#f59e0b' },
-    { axis: 'z', dir: -1, key: 'rev', icon: '▼▼', label: 'BRIDGE REV', activeBg: '#b45309', activeBorder: '#f59e0b' },
-  ];
-
   const btnHeight = isShortLandscape ? '36px' : '44px';
 
   return (
     <div
       style={{
         position: 'fixed',
-        bottom: isMobile ? 'calc(92px + env(safe-area-inset-bottom, 0px))' : '24px',
-        right: isMobile ? 'max(12px, env(safe-area-inset-right, 0px))' : '24px',
+        bottom: isMobile
+          ? isShortLandscape
+            ? 'calc(64px + env(safe-area-inset-bottom, 0px))'
+            : 'calc(74px + env(safe-area-inset-bottom, 0px))'
+          : '24px',
+        right: isMobile ? 'max(8px, env(safe-area-inset-right, 0px))' : '24px',
         zIndex: 80,
         pointerEvents: 'none',
         userSelect: 'none',
         display: 'flex',
         flexDirection: isShortLandscape ? 'row' : 'column',
         alignItems: 'flex-end',
-        gap: '8px',
+        gap: '6px',
       }}
     >
       {/* Integrated Ladle Steering Wheel Control Deck & Camera Lock */}
@@ -207,7 +254,7 @@ export const HeldCraneRemoteHUD: React.FC = () => {
               {/* Main Rugged Yellow Transmitter Enclosure */}
               <div
                 style={{
-                  width: isMobile ? '170px' : '180px',
+                  width: isShortLandscape ? '152px' : isMobile ? '158px' : '180px',
                   background: 'linear-gradient(145deg, #facc15 0%, #eab308 45%, #ca8a04 100%)',
                   borderRadius: '14px',
                   padding: isShortLandscape ? '7px 7px' : '9px 8px',
@@ -331,58 +378,7 @@ export const HeldCraneRemoteHUD: React.FC = () => {
                 </button>
 
                 {/* Live Crane Coordinates & Return-to-Standby Guidance */}
-                <div
-                  style={{
-                    width: '100%',
-                    background:
-                      needReturnAfterPour && isAtStandby
-                        ? 'rgba(16, 185, 129, 0.22)'
-                        : needReturnAfterPour && singleMoldFillLevel >= 0.90
-                        ? 'rgba(245, 158, 11, 0.22)'
-                        : '#0f172a',
-                    border: `1px solid ${
-                      needReturnAfterPour && isAtStandby
-                        ? '#22c55e'
-                        : needReturnAfterPour && singleMoldFillLevel >= 0.90
-                        ? '#facc15'
-                        : '#334155'
-                    }`,
-                    borderRadius: '6px',
-                    padding: '4px 6px',
-                    boxSizing: 'border-box',
-                    color: '#f8fafc',
-                    fontSize: '7.5px',
-                    lineHeight: 1.35,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: '#38bdf8' }}>
-                    <span>POSISI CRANE:</span>
-                    <span>
-                      X:{cranePosition[0].toFixed(1)} Y:{cranePosition[1].toFixed(1)} Z:{cranePosition[2].toFixed(1)}
-                    </span>
-                  </div>
-                  {singleMoldFillLevel >= 0.90 && (
-                    <div
-                      style={{
-                        marginTop: '2px',
-                        fontWeight: 800,
-                        color: isAtStandby ? '#4ade80' : '#fde047',
-                      }}
-                    >
-                      {isAtStandby
-                        ? '✓ LADEL DI POSISI SEMULA (STANDBY)'
-                        : `KEMBALIKAN KE X:4.0 Z:0.0 (${
-                            cranePosition[0] > 4.6
-                              ? 'Tekan ◀ TROLLEY L'
-                              : cranePosition[0] < 3.4
-                              ? 'Tekan ▶ TROLLEY R'
-                              : cranePosition[2] > 0.6
-                              ? 'Tekan ▼▼ BRIDGE REV'
-                              : 'Tekan ▲▲ BRIDGE FWD'
-                          })`}
-                    </div>
-                  )}
-                </div>
+                <CraneTelemetryStatus />
 
                 {/* 6 JOGGING DIRECTION PUSH BUTTONS (2x3 Grid, pointer-capture isolated) */}
                 <div
@@ -393,7 +389,7 @@ export const HeldCraneRemoteHUD: React.FC = () => {
                     gap: '4px',
                   }}
                 >
-                  {dirButtons.map((btn) => {
+                  {DIR_BUTTONS.map((btn) => {
                     const isPressed = !!activeButtons[btn.key];
                     return (
                       <button

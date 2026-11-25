@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { useViewportProfile } from './useViewportProfile';
 import { inductionAudio } from '../fx/InductionAudio';
 
 interface ScrapSampleItem {
@@ -87,6 +88,7 @@ const SCRAP_SAMPLES: ScrapSampleItem[] = [
 ];
 
 export const ScrapSortingModal: React.FC = () => {
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
   const isScrapSortingModalOpen = useSimStore((s) => s.isScrapSortingModalOpen);
   const setScrapSortingModalOpen = useSimStore((s) => s.setScrapSortingModalOpen);
   const scrapSortedDry = useSimStore((s) => s.scrapSortedDry);
@@ -137,14 +139,14 @@ export const ScrapSortingModal: React.FC = () => {
         }
       }
       setSelectedExplanation({
-        title: `${sample.name} — Disingkirkan ke Drying Bin`,
+        title: `${sample.name} - Disingkirkan ke Drying Bin`,
         isHazard: true,
         text: sample.scientificExplanation,
       });
     } else {
       inductionAudio.playClick();
       setSelectedExplanation({
-        title: `${sample.name} — Material Bersih & Kering`,
+        title: `${sample.name} - Material Bersih & Kering`,
         isHazard: false,
         text: sample.scientificExplanation,
       });
@@ -182,7 +184,7 @@ export const ScrapSortingModal: React.FC = () => {
         style={{
           width: '100%',
           maxWidth: '920px',
-          maxHeight: '92vh',
+          maxHeight: '92dvh',
           backgroundColor: '#0f172a',
           border: '2px solid #f59e0b',
           borderRadius: '16px',
@@ -197,13 +199,13 @@ export const ScrapSortingModal: React.FC = () => {
         {/* Header */}
         <div
           style={{
-            padding: '14px 22px',
+            padding: isMobile ? '10px 14px' : '14px 22px',
             background: 'linear-gradient(135deg, #451a03 0%, #0f172a 100%)',
             borderBottom: '1px solid #334155',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
+            gap: isMobile ? '8px' : '12px',
             flexWrap: 'wrap',
           }}
         >
@@ -237,10 +239,10 @@ export const ScrapSortingModal: React.FC = () => {
                 KONTAMINAN DISINGKIRKAN: {removedHazardCount} / 3
               </span>
             </div>
-            <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#ffffff' }}>
+            <h2 style={{ margin: 0, fontSize: isMobile ? '14px' : '17px', fontWeight: 800, color: '#ffffff' }}>
               Penyortiran Bahan Baku Bebas Air, Oli Pelumas &amp; Rongga Tertutup
             </h2>
-            <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: '2px' }}>
+            <div style={{ fontSize: isMobile ? '10.5px' : '11.5px', color: '#cbd5e1', marginTop: '2px' }}>
               Klik dan singkirkan <strong>3 potongan skrap berbahaya (berair, beroli, atau tertutup rapat)</strong> ke Drying Bin sebelum muatan dimasukkan ke tanur!
             </div>
           </div>
@@ -269,19 +271,23 @@ export const ScrapSortingModal: React.FC = () => {
         {/* Body */}
         <div
           style={{
-            padding: '18px 22px',
+            padding: isMobile ? '10px 14px' : '18px 22px',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: '16px',
+            gap: isMobile ? '10px' : '16px',
           }}
         >
           {/* Why Must Scrap Be Free of Water & Lubricant Banner */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '10px',
+              gridTemplateColumns: isShortLandscape
+                ? 'repeat(3, minmax(0, 1fr))'
+                : isCompactPortrait
+                  ? '1fr'
+                  : 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: isMobile ? '8px' : '10px',
               background: '#090d16',
               border: '1px solid #1e293b',
               borderRadius: '12px',
@@ -320,8 +326,12 @@ export const ScrapSortingModal: React.FC = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))',
-              gap: '12px',
+              gridTemplateColumns: isShortLandscape
+                ? 'repeat(3, minmax(0, 1fr))'
+                : isCompactPortrait
+                  ? '1fr'
+                  : 'repeat(auto-fit, minmax(270px, 1fr))',
+              gap: isMobile ? '8px' : '12px',
             }}
           >
             {SCRAP_SAMPLES.map((sample) => {
@@ -442,13 +452,13 @@ export const ScrapSortingModal: React.FC = () => {
         {/* Footer */}
         <div
           style={{
-            padding: '14px 22px',
+            padding: isMobile ? '10px 14px' : '14px 22px',
             backgroundColor: '#090d16',
             borderTop: '1px solid #1e293b',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
+            gap: isMobile ? '8px' : '12px',
             flexWrap: 'wrap',
           }}
         >

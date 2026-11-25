@@ -878,12 +878,12 @@ const ConcreteFoundationPlinth: React.FC<ConcreteFoundationPlinthProps> = ({
 function createMonolithicRefractoryCollarGeometry() {
   const geo = new THREE.BufferGeometry();
 
-  const rIn = 0.339;          // Menempel presisi ke bibir dalam mulut krusibel
-  const rTopChamfer = 0.352;  // Radius chamfer bevel mulut tuang di muka atas
-  const rOut = 0.385;         // Menempel dan overlap 5mm di bawah lubang dek baja (r = 0.380m)
-  const yTop = 0.542;         // Menempel rapat ke dasar pelat dek
-  const yChamfer = 0.522;     // Kedalaman chamfer bevel
-  const yBot = 0.445;         // Turun melampaui puncak krusibel (0.460m) menutup rapat koil di bawahnya
+  const rIn = 0.313;          // Menempel rapat melapisi bibir dalam krusibel (r = 0.315m)
+  const rTopChamfer = 0.340;  // Radius chamfer bevel mulut tuang di muka atas
+  const rOut = 0.382;         // Menempel dan overlap presisi di tepi lubang dek baja (r = 0.380m)
+  const yTop = 0.592;         // Sejajar penuh dengan muka atas pelat dek penutup
+  const yChamfer = 0.567;     // Kedalaman chamfer bevel
+  const yBot = 0.425;         // Turun melampaui puncak dinding dalam krusibel (0.4475m) menutup rapat celah ke koil
 
   const wCut = 0.110;         // Setengah lebar moncong corong tuang (x = ±0.110m)
 
@@ -1017,7 +1017,7 @@ function createUpturnedRefractorySpoutGeometry() {
   const geo = new THREE.BufferGeometry();
   const numZ = 16;
   const numTrough = 10;
-  const zMin = 0.322; // Rata dan menyatu presisi dengan bukaan end-caps leher keramik refraktori (z = 0.322m)
+  const zMin = 0.294; // Rata dan menyatu presisi dengan bukaan end-caps leher keramik refraktori (rIn = 0.313m)
   const zMax = 0.695;
 
   const sections: Array<{
@@ -1243,7 +1243,7 @@ function createChuteFlowRibbonGeometry() {
   const geo = new THREE.BufferGeometry();
   const numZ = 16;
   const numW = 6;
-  const zMin = 0.324;
+  const zMin = 0.296;
   const zMax = 0.693;
 
   const positions: number[] = [];
@@ -1350,13 +1350,19 @@ export const IndustrialFurnace: React.FC<IndustrialFurnaceProps> = ({
   );
 
   useFrame((_, delta) => {
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
     if (tiltingBodyRef.current) {
-      const targetRad = (tiltAngle * Math.PI) / 180;
-      tiltingBodyRef.current.rotation.x = THREE.MathUtils.lerp(
-        tiltingBodyRef.current.rotation.x,
-        targetRad,
-        delta * 12
+      const targetRad = THREE.MathUtils.clamp(
+        ((Number.isFinite(tiltAngle) ? tiltAngle : 0) * Math.PI) / 180,
+        0,
+        Math.PI / 2
       );
+      const currentX = Number.isFinite(tiltingBodyRef.current.rotation.x)
+        ? tiltingBodyRef.current.rotation.x
+        : 0;
+      const tiltAlpha = 1 - Math.exp(-12 * safeDelta);
+      const nextRad = THREE.MathUtils.lerp(currentX, targetRad, tiltAlpha);
+      tiltingBodyRef.current.rotation.x = THREE.MathUtils.clamp(nextRad, 0, Math.PI / 2);
     }
 
     const temp = useSimStore.getState().sim.temperatureC;

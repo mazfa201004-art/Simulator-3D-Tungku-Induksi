@@ -44,13 +44,16 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
   const gaugeNeedleRef = useRef<THREE.Group>(null);
 
   useFrame((_, delta) => {
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
+    const leverAlpha = 1 - Math.exp(-10 * safeDelta);
+
     // 1. Animate Cooling Tower Lever: ON = Up (0.05 rad), OFF = Down (+0.82 rad forward)
     if (towerLeverRef.current) {
       const targetRotX = coolingTowerSwitchOn ? 0.05 : 0.82;
       towerLeverRef.current.rotation.x = THREE.MathUtils.lerp(
         towerLeverRef.current.rotation.x,
         targetRotX,
-        delta * 10.0
+        leverAlpha
       );
     }
 
@@ -60,7 +63,7 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
       pumpLeverRef.current.rotation.x = THREE.MathUtils.lerp(
         pumpLeverRef.current.rotation.x,
         targetRotX,
-        delta * 10.0
+        leverAlpha
       );
     }
 
@@ -70,7 +73,7 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
       breakerLeverRef.current.rotation.x = THREE.MathUtils.lerp(
         breakerLeverRef.current.rotation.x,
         targetRotX,
-        delta * 10.0
+        leverAlpha
       );
     }
 
@@ -81,7 +84,7 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
       gaugeNeedleRef.current.rotation.z = THREE.MathUtils.lerp(
         gaugeNeedleRef.current.rotation.z,
         targetNeedleZ,
-        delta * 6.0
+        1 - Math.exp(-6 * safeDelta)
       );
     }
   });

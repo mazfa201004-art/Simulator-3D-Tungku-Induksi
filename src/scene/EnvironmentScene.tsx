@@ -206,8 +206,13 @@ export const EnvironmentScene: React.FC<EnvironmentSceneProps> = ({ isLiteMode: 
 
   useFrame((_, delta) => {
     if (isLite) return;
+    const safeDelta = Math.min(Math.max(delta, 0), 0.05);
     const targetSpeed = exhaustFansOn ? 5.0 : 0.0;
-    fanSpeedRef.current = THREE.MathUtils.lerp(fanSpeedRef.current, targetSpeed, delta * 2.5);
+    fanSpeedRef.current = THREE.MathUtils.lerp(
+      fanSpeedRef.current,
+      targetSpeed,
+      1 - Math.exp(-2.5 * safeDelta)
+    );
 
     if (fanSpeedRef.current > 0.02) {
       leftFanRefs.current.forEach((fan, idx) => {

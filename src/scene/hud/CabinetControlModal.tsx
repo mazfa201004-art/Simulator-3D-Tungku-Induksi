@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { useViewportProfile } from './useViewportProfile';
 import { inductionAudio } from '../fx/InductionAudio';
 
 /**
@@ -51,15 +52,8 @@ export const CabinetControlModal: React.FC = () => {
   const [isEStopReleasing, setIsEStopReleasing] = useState(false);
   const dragEStopStartRef = useRef<number | null>(null);
 
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
-  );
-
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth <= 768);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
+  const storeWaterTripFault = useSimStore((s) => s.sim.waterTripFault);
 
   // Anti-slip Damped Linear Drag for the 2D Rotary Knob
   useEffect(() => {
@@ -170,7 +164,7 @@ export const CabinetControlModal: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: isMobile ? '8px' : '16px',
+        padding: isMobile ? '6px' : '16px',
         pointerEvents: 'auto',
         userSelect: 'none',
       }}
@@ -185,13 +179,13 @@ export const CabinetControlModal: React.FC = () => {
       <div
         style={{
           width: '100%',
-          maxWidth: isMobile ? '520px' : '640px',
-          maxHeight: '94vh',
+          maxWidth: isShortLandscape ? '500px' : isCompactPortrait ? '420px' : '640px',
+          maxHeight: '92dvh',
           overflowY: 'auto',
           background: 'linear-gradient(180deg, #ea580c 0%, #c2410c 100%)',
           border: '3px solid #fb923c',
           borderRadius: '14px',
-          padding: isMobile ? '10px' : '16px',
+          padding: isMobile ? '8px 10px' : '16px',
           boxShadow: '0 20px 50px rgba(0, 0, 0, 0.8), inset 0 2px 4px rgba(255, 255, 255, 0.35)',
           color: '#f8fafc',
           boxSizing: 'border-box',
@@ -933,7 +927,7 @@ export const CabinetControlModal: React.FC = () => {
         </div>
 
         {/* Interlock / Fault Banner if present */}
-        {(emergencyTripped || interlockFaultReason) && (
+        {(emergencyTripped || interlockFaultReason || storeWaterTripFault) && (
           <div
             style={{
               background: 'rgba(127, 29, 29, 0.92)',
@@ -1090,18 +1084,21 @@ export const CabinetControlModal: React.FC = () => {
             </span>
           </div>
 
-          {/* 4 One-Tap Power Preset Buttons */}
+          {/* 5 One-Tap Power Preset Buttons */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
+              gridTemplateColumns: isMobile
+                ? 'repeat(auto-fit, minmax(96px, 1fr))'
+                : 'repeat(5, minmax(0, 1fr))',
               gap: '6px',
             }}
           >
             {[
               { label: '0% • MATI (0 kW)', kw: 0, desc: 'Shutdown' },
-              { label: '7% • PREHEAT (10 kW)', kw: 10, desc: 'Pemanasan Krusibel' },
-              { label: '50% • MENENGAH (75 kW)', kw: 75, desc: 'Pemanasan Awal' },
+              { label: '7% • PREHEAT (10 kW)', kw: 10, desc: 'Pemanasan Awal' },
+              { label: '23% • HOLDING (35 kW)', kw: 35, desc: 'Tahan Suhu Tapping' },
+              { label: '50% • MENENGAH (75 kW)', kw: 75, desc: 'Pemanasan Sedang' },
               { label: '100% • PENUH (150 kW)', kw: 150, desc: 'Peleburan Penuh' },
             ].map((preset) => {
               const isSelected = potensioKw === preset.kw;

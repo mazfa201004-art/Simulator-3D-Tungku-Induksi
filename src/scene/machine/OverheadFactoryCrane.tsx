@@ -25,11 +25,11 @@ export const OverheadFactoryCrane: React.FC<OverheadFactoryCraneProps> = ({
   const cz = initialPos.z;
 
   const railY = 5.60;
-  const leftRailX = isLiteMode ? -3.2 : -11.0;
-  const rightRailX = isLiteMode ? 6.4 : 11.0;
+  const leftRailX = isLiteMode ? -4.2 : -11.0;
+  const rightRailX = isLiteMode ? 9.2 : 11.0;
   const bridgeLength = rightRailX - leftRailX;
   const bridgeCenterX = (leftRailX + rightRailX) / 2;
-  const runwayLength = isLiteMode ? 6.6 : 23.0;
+  const runwayLength = isLiteMode ? 8.4 : 23.0;
 
   const craneYellowMat = {
     color: '#eab308',

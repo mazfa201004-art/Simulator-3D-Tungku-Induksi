@@ -1,20 +1,24 @@
 import React from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { useViewportProfile } from './useViewportProfile';
 import { calculateStudentScore } from '../../sim/storyboardData';
 import { inductionAudio } from '../fx/InductionAudio';
 
 export const ReportCardModal: React.FC = () => {
+  const { isMobile } = useViewportProfile();
   const isReportCardOpen = useSimStore((s) => s.isReportCardOpen);
   const setReportCardOpen = useSimStore((s) => s.setReportCardOpen);
   const sopStepCompletedMap = useSimStore((s) => s.sopStepCompletedMap);
   const jobOrder = useSimStore((s) => s.jobOrder);
   const selectedFormula = useSimStore((s) => s.selectedFormula);
+  const waterTripFault = useSimStore((s) => s.sim.waterTripFault);
   const resetSimulation = useSimStore((s) => s.resetSimulation);
 
   if (!isReportCardOpen) return null;
 
   const penalties = {
     formulaMismatch: selectedFormula !== null && selectedFormula !== jobOrder,
+    criticalK3Violation: waterTripFault,
   };
 
   const report = calculateStudentScore(sopStepCompletedMap, penalties);
@@ -108,8 +112,8 @@ export const ReportCardModal: React.FC = () => {
             >
               {report.isPassed ? 'KOMPETEN (LULUS)' : 'BELUM KOMPETEN'}
             </div>
-            <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '2px' }}>
-              Ambang Batas Kelulusan Minimal (KKM): <strong>75 Poin</strong>
+            <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '4px' }}>
+              Syarat Lulus Kumulatif: <strong>100% SOP (20/20)</strong>, <strong>Nol Pelanggaran K3</strong>, dan <strong>KKM &gt;= 75 Poin</strong>
             </div>
           </div>
 
@@ -126,6 +130,62 @@ export const ReportCardModal: React.FC = () => {
             >
               {report.totalScore}
               <span style={{ fontSize: '18px', color: '#94a3b8', fontWeight: 600 }}>/100</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Cumulative Graduation Gate Indicators */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '8px',
+            marginBottom: '16px',
+          }}
+        >
+          <div
+            style={{
+              flex: '1 1 170px',
+              backgroundColor: '#0f172a',
+              border: `1px solid ${report.isAllSopCompleted ? '#22c55e' : '#ef4444'}`,
+              borderRadius: '8px',
+              padding: '8px 10px',
+              fontSize: '11px',
+            }}
+          >
+            <div style={{ color: '#cbd5e1', fontWeight: 600 }}>1. Ketuntasan Tahapan SOP</div>
+            <div style={{ color: report.isAllSopCompleted ? '#4ade80' : '#f87171', fontWeight: 800, marginTop: '2px' }}>
+              {report.completedSopCount}/{report.totalSopCount} Langkah ({report.isAllSopCompleted ? '100% Tuntas' : 'Belum Lengkap'})
+            </div>
+          </div>
+          <div
+            style={{
+              flex: '1 1 170px',
+              backgroundColor: '#0f172a',
+              border: `1px solid ${!report.hasCriticalK3Violation ? '#22c55e' : '#ef4444'}`,
+              borderRadius: '8px',
+              padding: '8px 10px',
+              fontSize: '11px',
+            }}
+          >
+            <div style={{ color: '#cbd5e1', fontWeight: 600 }}>2. Status Zero-Tolerance K3</div>
+            <div style={{ color: !report.hasCriticalK3Violation ? '#4ade80' : '#f87171', fontWeight: 800, marginTop: '2px' }}>
+              {!report.hasCriticalK3Violation ? 'Aman (Nol Pelanggaran K3)' : 'Pelanggaran K3 Fatal (Skor 0)'}
+            </div>
+          </div>
+          <div
+            style={{
+              flex: '1 1 170px',
+              backgroundColor: '#0f172a',
+              border: `1px solid ${report.totalScore >= 75 ? '#22c55e' : '#ef4444'}`,
+              borderRadius: '8px',
+              padding: '8px 10px',
+              fontSize: '11px',
+            }}
+          >
+            <div style={{ color: '#cbd5e1', fontWeight: 600 }}>3. Ambang Batas Nilai (KKM 75)</div>
+            <div style={{ color: report.totalScore >= 75 ? '#4ade80' : '#f87171', fontWeight: 800, marginTop: '2px' }}>
+              Skor {report.totalScore}/100 ({report.totalScore >= 75 ? 'Memenuhi KKM' : 'Di Bawah KKM'})
             </div>
           </div>
         </div>
@@ -164,71 +224,71 @@ export const ReportCardModal: React.FC = () => {
             </tr>
 
             <tr style={{ borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
-              <td style={{ padding: '8px 10px', fontWeight: 700 }}>2</td>
-              <td style={{ padding: '8px 10px' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', fontWeight: 700 }}>2</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px' }}>
                 <strong style={{ color: '#f8fafc' }}>Sekuensial Utilitas Pendingin</strong>
                 <div style={{ fontSize: '10px', color: '#94a3b8' }}>
                   Listrik panel ON, Saklar Cooling Tower tuas ke atas, Pompa cooling tuas ke atas, tekanan air &gt;= 2,5 Bar.
                 </div>
               </td>
-              <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600 }}>15 Poin</td>
-              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'center', fontWeight: 600 }}>15 Poin</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
                 {report.coolingSequential} Poin
               </td>
             </tr>
 
             <tr style={{ borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
-              <td style={{ padding: '8px 10px', fontWeight: 700 }}>3</td>
-              <td style={{ padding: '8px 10px' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', fontWeight: 700 }}>3</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px' }}>
                 <strong style={{ color: '#f8fafc' }}>Pengoperasian Daya Tungku &amp; Pre-heating</strong>
                 <div style={{ fontSize: '10px', color: '#94a3b8' }}>
                   Control Power ke kanan, Tombol Hijau AC ON, Potensio 10 kW pre-heating aman.
                 </div>
               </td>
-              <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600 }}>15 Poin</td>
-              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'center', fontWeight: 600 }}>15 Poin</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
                 {report.powerPreheat} Poin
               </td>
             </tr>
 
             <tr style={{ borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
-              <td style={{ padding: '8px 10px', fontWeight: 700 }}>4</td>
-              <td style={{ padding: '8px 10px' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', fontWeight: 700 }}>4</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px' }}>
                 <strong style={{ color: '#f8fafc' }}>Input Komposisi Bahan Manual, Syarat Kering & Peleburan</strong>
                 <div style={{ fontSize: '10px', color: '#94a3b8' }}>
                   Kesesuaian input manual komposisi bahan dengan Job Order, sortir bebas air, pemuatan ke tanur, 150 kW pull power.
                 </div>
               </td>
-              <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600 }}>20 Poin</td>
-              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'center', fontWeight: 600 }}>20 Poin</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
                 {report.formulaMelting} Poin
               </td>
             </tr>
 
             <tr style={{ borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
-              <td style={{ padding: '8px 10px', fontWeight: 700 }}>5</td>
-              <td style={{ padding: '8px 10px' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', fontWeight: 700 }}>5</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px' }}>
                 <strong style={{ color: '#f8fafc' }}>Mutu, Suhu Target & Penuangan ke 1 Cetakan</strong>
                 <div style={{ fontSize: '10px', color: '#94a3b8' }}>
                   Deslagging & sampel lab, pirometer tepat sesuai Job Order, preheating ladel, penuangan kontinu 100%.
                 </div>
               </td>
-              <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600 }}>20 Poin</td>
-              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'center', fontWeight: 600 }}>20 Poin</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
                 {report.qualityPouring} Poin
               </td>
             </tr>
 
             <tr style={{ borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
-              <td style={{ padding: '8px 10px', fontWeight: 700 }}>6</td>
-              <td style={{ padding: '8px 10px' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', fontWeight: 700 }}>6</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px' }}>
                 <strong style={{ color: '#f8fafc' }}>Prosedur Mematikan Mesin &amp; Pendinginan ± 5 Jam</strong>
                 <div style={{ fontSize: '10px', color: '#94a3b8' }}>
                   Potensio 0 kW, tombol merah AC OFF, cooling tower OFF, pendinginan 5 jam hingga koil &lt; 45°C.
                 </div>
               </td>
-              <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600 }}>15 Poin</td>
-              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'center', fontWeight: 600 }}>15 Poin</td>
+              <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'right', fontWeight: 800, color: '#38bdf8', fontFamily: 'monospace' }}>
                 {report.shutdownCooling} Poin
               </td>
             </tr>
@@ -255,16 +315,17 @@ export const ReportCardModal: React.FC = () => {
         </table>
 
         {/* Action Controls */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <button
             onClick={() => setReportCardOpen(false)}
             style={{
-              minHeight: '44px',
-              padding: '0 18px',
+              minHeight: isMobile ? '36px' : '44px',
+              padding: isMobile ? '0 14px' : '0 18px',
               backgroundColor: '#334155',
               border: 'none',
               borderRadius: '6px',
               color: '#f8fafc',
+              fontSize: isMobile ? '12px' : '13px',
               fontWeight: 600,
               cursor: 'pointer',
             }}
@@ -275,14 +336,14 @@ export const ReportCardModal: React.FC = () => {
           <button
             onClick={handleRestart}
             style={{
-              minHeight: '44px',
-              padding: '0 24px',
+              minHeight: isMobile ? '36px' : '44px',
+              padding: isMobile ? '0 16px' : '0 24px',
               backgroundColor: '#f59e0b',
               border: 'none',
               borderRadius: '6px',
               color: '#0f172a',
               fontWeight: 800,
-              fontSize: '13px',
+              fontSize: isMobile ? '12px' : '13px',
               cursor: 'pointer',
             }}
           >

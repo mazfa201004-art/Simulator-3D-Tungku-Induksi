@@ -1,12 +1,14 @@
 import React from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { useViewportProfile } from './useViewportProfile';
 
 export const PPEModal: React.FC = () => {
   const isPpeModalOpen = useSimStore((s) => s.isPpeModalOpen);
   const setPpeModalOpen = useSimStore((s) => s.setPpeModalOpen);
   const apdItems = useSimStore((s) => s.apdItems);
   const toggleApdItem = useSimStore((s) => s.toggleApdItem);
+  const { isMobile } = useViewportProfile();
 
   if (!isPpeModalOpen) return null;
 
@@ -76,7 +78,7 @@ export const PPEModal: React.FC = () => {
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 9999,
-        padding: '16px',
+        padding: isMobile ? '10px' : '16px',
         boxSizing: 'border-box',
         pointerEvents: 'auto',
       }}
@@ -88,10 +90,10 @@ export const PPEModal: React.FC = () => {
           border: '2px solid #334155',
           borderRadius: '12px',
           width: '100%',
-          maxWidth: '560px',
-          maxHeight: '90dvh',
+          maxWidth: isMobile ? '460px' : '560px',
+          maxHeight: '92dvh',
           overflowY: 'auto',
-          padding: '20px',
+          padding: isMobile ? '12px 14px' : '20px',
           boxSizing: 'border-box',
           color: '#f8fafc',
           boxShadow: '0 20px 40px rgba(0, 0, 0, 0.6)',
@@ -106,15 +108,16 @@ export const PPEModal: React.FC = () => {
             justifyContent: 'space-between',
             alignItems: 'center',
             borderBottom: '2px solid #334155',
-            paddingBottom: '12px',
-            marginBottom: '16px',
+            paddingBottom: isMobile ? '8px' : '12px',
+            marginBottom: isMobile ? '10px' : '16px',
+            gap: '8px',
           }}
         >
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#38bdf8', letterSpacing: '0.08em' }}>
+            <div style={{ fontSize: isMobile ? '10px' : '11px', fontWeight: 700, color: '#38bdf8', letterSpacing: '0.06em' }}>
               SCENE 1.1 • KESELAMATAN & KESEHATAN KERJA (K3)
             </div>
-            <h2 style={{ fontSize: '17px', fontWeight: 800, margin: '2px 0 0' }}>
+            <h2 style={{ fontSize: isMobile ? '14px' : '17px', fontWeight: 800, margin: '2px 0 0' }}>
               LOCKER APD PELEBURAN LOGAM SUHU TINGGI
             </h2>
           </div>
@@ -125,21 +128,22 @@ export const PPEModal: React.FC = () => {
               color: isAllEquipped ? '#4ade80' : '#fbbf24',
               padding: '4px 10px',
               borderRadius: '6px',
-              fontSize: '12px',
+              fontSize: isMobile ? '11px' : '12px',
               fontWeight: 800,
+              flexShrink: 0,
             }}
           >
-            STATUS: [{countEquipped}/4]
+            STATUS: [{countEquipped}/5]
           </div>
         </div>
 
-        <p style={{ fontSize: '13px', color: '#cbd5e1', margin: '0 0 16px', lineHeight: 1.4 }}>
+        <p style={{ fontSize: isMobile ? '11.5px' : '13px', color: '#cbd5e1', margin: isMobile ? '0 0 10px' : '0 0 16px', lineHeight: 1.4 }}>
           Demi keselamatan kerja pada peleburan suhu tinggi, operator wajib
           mengenakan seluruh APD tahan panas sebelum melangkah ke area tungku peleburan:
         </p>
 
-        {/* 4 Interactive APD Items */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+        {/* 5 Interactive APD Items */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '7px' : '10px', marginBottom: isMobile ? '12px' : '20px' }}>
           {ppeList.map((item) => (
             <button
               key={item.key}
@@ -186,11 +190,11 @@ export const PPEModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: '12px', color: isAllEquipped ? '#4ade80' : '#f59e0b' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+          <div style={{ fontSize: isMobile ? '11px' : '12px', color: isAllEquipped ? '#4ade80' : '#f59e0b' }}>
             {isAllEquipped
-              ? '✓ 4 APD lengkap terpasang. Siap memasuki area tanur.'
-              : '⚠️ Pasang semua 4 APD untuk melanjutkan praktikum.'}
+              ? '5 APD lengkap terpasang. Siap memasuki area tanur.'
+              : 'Pasang semua 5 APD untuk melanjutkan praktikum.'}
           </div>
           <button
             onClick={handleFinish}

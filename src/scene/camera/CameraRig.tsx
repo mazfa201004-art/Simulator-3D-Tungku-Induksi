@@ -299,8 +299,8 @@ export const CameraRig: React.FC<CameraRigProps> = ({ isDraggingKnob = false }) 
 
       // Mobile touch screen look support
       if (e.pointerType === 'touch') {
-        // Reserve bottom-left dedicated pad zone (inward thumb resting arc above nav bar)
-        const isInBottomLeftPad = e.clientX < 185 && e.clientY > window.innerHeight - 240;
+        // Reserve compact bottom-left analog pad zone matching responsive VirtualJoystick bounds
+        const isInBottomLeftPad = e.clientX < 134 && e.clientY > window.innerHeight - 175;
         if (!isInBottomLeftPad) {
           isDraggingLookRef.current = true;
           isPresetTransitioningRef.current = false;

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { useViewportProfile } from './useViewportProfile';
 
 interface GuideDetailItem {
   label: string;
@@ -151,6 +152,7 @@ export const TutorialGuideModal: React.FC = () => {
   const isAppLaunched = useSimStore((s) => s.isAppLaunched);
   const launchSimulation = useSimStore((s) => s.launchSimulation);
   const performanceProfile = useSimStore((s) => s.performanceProfile);
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
 
   const [slideIndex, setSlideIndex] = useState(0);
 
@@ -227,8 +229,9 @@ export const TutorialGuideModal: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding:
-          'max(10px, env(safe-area-inset-top, 10px)) max(12px, env(safe-area-inset-right, 12px)) max(10px, env(safe-area-inset-bottom, 10px)) max(12px, env(safe-area-inset-left, 12px))',
+        padding: isMobile
+          ? 'max(6px, env(safe-area-inset-top, 6px)) max(8px, env(safe-area-inset-right, 8px)) max(6px, env(safe-area-inset-bottom, 6px)) max(8px, env(safe-area-inset-left, 8px))'
+          : 'max(10px, env(safe-area-inset-top, 10px)) max(12px, env(safe-area-inset-right, 12px)) max(10px, env(safe-area-inset-bottom, 10px)) max(12px, env(safe-area-inset-left, 12px))',
         boxSizing: 'border-box',
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
@@ -236,19 +239,19 @@ export const TutorialGuideModal: React.FC = () => {
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 'min(920px, 100%)',
-          maxHeight: '92dvh',
+          width: isShortLandscape ? 'min(820px, 100%)' : 'min(920px, 100%)',
+          maxHeight: '94dvh',
           overflow: 'hidden',
           backgroundColor: '#0f172a',
           border: '1.5px solid #334155',
-          borderRadius: '14px',
-          padding: '14px 16px',
+          borderRadius: isMobile ? '10px' : '14px',
+          padding: isMobile ? '10px 12px' : '14px 16px',
           boxSizing: 'border-box',
           color: '#f8fafc',
           boxShadow: '0 22px 54px rgba(0, 0, 0, 0.72)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '12px',
+          gap: isMobile ? '8px' : '12px',
         }}
       >
         {/* Top Modal Header */}
@@ -258,22 +261,22 @@ export const TutorialGuideModal: React.FC = () => {
             flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '10px',
+            gap: isMobile ? '6px' : '10px',
             borderBottom: '1px solid #334155',
-            paddingBottom: '10px',
+            paddingBottom: isMobile ? '6px' : '10px',
             flexShrink: 0,
           }}
         >
-          <div style={{ minWidth: 0, flex: '1 1 240px' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+          <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: isMobile ? '6px' : '8px' }}>
               <span
                 style={{
-                  fontSize: '11px',
+                  fontSize: isMobile ? '10.5px' : '11px',
                   fontWeight: 800,
                   backgroundColor: '#0c4a6e',
                   color: '#e0f2fe',
                   border: '1px solid #38bdf8',
-                  padding: '2px 8px',
+                  padding: '2px 7px',
                   borderRadius: '5px',
                   letterSpacing: '0.03em',
                 }}
@@ -282,7 +285,7 @@ export const TutorialGuideModal: React.FC = () => {
               </span>
               <span
                 style={{
-                  fontSize: '12px',
+                  fontSize: isMobile ? '11px' : '12px',
                   fontWeight: 700,
                   color: '#7dd3fc',
                 }}
@@ -293,8 +296,8 @@ export const TutorialGuideModal: React.FC = () => {
             <h2
               id="tutorial-guide-title"
               style={{
-                margin: '4px 0 0',
-                fontSize: 'clamp(17px, 2.4vw, 21px)',
+                margin: isMobile ? '3px 0 0' : '4px 0 0',
+                fontSize: isMobile ? '15px' : 'clamp(17px, 2.4vw, 21px)',
                 fontWeight: 800,
                 color: '#ffffff',
                 lineHeight: 1.25,
@@ -302,23 +305,23 @@ export const TutorialGuideModal: React.FC = () => {
             >
               {currentSlide.title}
             </h2>
-            <p style={{ margin: '2px 0 0', fontSize: '13px', color: '#cbd5e1', lineHeight: 1.4 }}>
+            <p style={{ margin: '2px 0 0', fontSize: isMobile ? '11.5px' : '13px', color: '#cbd5e1', lineHeight: 1.35 }}>
               {currentSlide.subtitle}
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '8px', flexShrink: 0 }}>
             <button
               type="button"
               onClick={handleOpenAbout}
               style={{
-                minHeight: '44px',
-                padding: '0 12px',
+                minHeight: isMobile ? '36px' : '44px',
+                padding: isMobile ? '0 10px' : '0 12px',
                 borderRadius: '8px',
                 backgroundColor: '#1e293b',
                 border: '1px solid #475569',
                 color: '#e2e8f0',
-                fontSize: '13px',
+                fontSize: isMobile ? '11.5px' : '13px',
                 fontWeight: 700,
                 cursor: 'pointer',
               }}
@@ -330,14 +333,14 @@ export const TutorialGuideModal: React.FC = () => {
               onClick={handleClose}
               aria-label="Tutup petunjuk penggunaan"
               style={{
-                minWidth: '44px',
-                minHeight: '44px',
-                padding: '0 14px',
+                minWidth: isMobile ? '36px' : '44px',
+                minHeight: isMobile ? '36px' : '44px',
+                padding: isMobile ? '0 10px' : '0 14px',
                 borderRadius: '8px',
                 backgroundColor: '#1e293b',
                 border: '1px solid #475569',
                 color: '#f8fafc',
-                fontSize: '13px',
+                fontSize: isMobile ? '11.5px' : '13px',
                 fontWeight: 700,
                 cursor: 'pointer',
               }}
@@ -355,8 +358,12 @@ export const TutorialGuideModal: React.FC = () => {
             overflowY: 'auto',
             paddingRight: '4px',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))',
-            gap: '14px',
+            gridTemplateColumns: isShortLandscape
+              ? 'minmax(0, 0.92fr) minmax(0, 1.18fr)'
+              : isCompactPortrait
+                ? '1fr'
+                : 'repeat(auto-fit, minmax(270px, 1fr))',
+            gap: isMobile ? '8px' : '14px',
             alignItems: 'start',
           }}
         >
@@ -366,11 +373,11 @@ export const TutorialGuideModal: React.FC = () => {
               margin: 0,
               backgroundColor: '#090d16',
               border: '1px solid #334155',
-              borderRadius: '10px',
-              padding: '10px',
+              borderRadius: isMobile ? '8px' : '10px',
+              padding: isMobile ? '6px' : '10px',
               display: 'flex',
               flexDirection: 'column',
-              gap: '8px',
+              gap: isMobile ? '5px' : '8px',
             }}
           >
             <img
@@ -378,6 +385,7 @@ export const TutorialGuideModal: React.FC = () => {
               alt={currentSlide.imageAlt}
               style={{
                 width: '100%',
+                maxHeight: isShortLandscape ? '155px' : isCompactPortrait ? '160px' : undefined,
                 aspectRatio: '16 / 9',
                 objectFit: 'cover',
                 borderRadius: '6px',
@@ -387,9 +395,9 @@ export const TutorialGuideModal: React.FC = () => {
             />
             <figcaption
               style={{
-                fontSize: '12px',
+                fontSize: isMobile ? '11px' : '12px',
                 color: '#cbd5e1',
-                lineHeight: 1.4,
+                lineHeight: 1.35,
               }}
             >
               {currentSlide.visualCaption}
@@ -401,7 +409,7 @@ export const TutorialGuideModal: React.FC = () => {
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: '10px',
+              gap: isMobile ? '6px' : '10px',
             }}
           >
             {currentSlide.items.map((item, idx) => (
@@ -410,28 +418,28 @@ export const TutorialGuideModal: React.FC = () => {
                 style={{
                   backgroundColor: '#162033',
                   border: '1px solid #2b3c57',
-                  borderRadius: '10px',
-                  padding: '10px 12px',
+                  borderRadius: isMobile ? '8px' : '10px',
+                  padding: isMobile ? '7px 9px' : '10px 12px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '4px',
+                  gap: '3px',
                 }}
               >
                 <div
                   style={{
-                    fontSize: '13px',
+                    fontSize: isMobile ? '12px' : '13px',
                     fontWeight: 800,
                     color: item.accentColor,
-                    lineHeight: 1.3,
+                    lineHeight: 1.25,
                   }}
                 >
                   {item.label}
                 </div>
                 <div
                   style={{
-                    fontSize: '12.5px',
+                    fontSize: isMobile ? '11.5px' : '12.5px',
                     color: '#e2e8f0',
-                    lineHeight: 1.45,
+                    lineHeight: isMobile ? 1.38 : 1.45,
                   }}
                 >
                   {item.description}
@@ -448,14 +456,14 @@ export const TutorialGuideModal: React.FC = () => {
             flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '10px',
+            gap: isMobile ? '6px' : '10px',
             borderTop: '1px solid #334155',
-            paddingTop: '10px',
+            paddingTop: isMobile ? '7px' : '10px',
             flexShrink: 0,
           }}
         >
           {/* Numbered Step Jump Controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} aria-label="Pilih slide petunjuk">
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '5px' : '8px' }} aria-label="Pilih slide petunjuk">
             {GUIDE_SLIDES.map((slide, idx) => {
               const active = idx === slideIndex;
               return (
@@ -470,13 +478,13 @@ export const TutorialGuideModal: React.FC = () => {
                   aria-label={`Petunjuk ${idx + 1}: ${slide.title}`}
                   aria-current={active ? 'step' : undefined}
                   style={{
-                    minWidth: '44px',
-                    minHeight: '44px',
+                    minWidth: isMobile ? '34px' : '44px',
+                    minHeight: isMobile ? '34px' : '44px',
                     borderRadius: '8px',
                     backgroundColor: active ? '#0369a1' : '#1e293b',
                     border: active ? '1.5px solid #38bdf8' : '1px solid #475569',
                     color: '#ffffff',
-                    fontSize: '13px',
+                    fontSize: isMobile ? '12px' : '13px',
                     fontWeight: 800,
                     cursor: 'pointer',
                     display: 'inline-flex',
@@ -491,19 +499,19 @@ export const TutorialGuideModal: React.FC = () => {
           </div>
 
           {/* Prev / Next or Start Action Buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '10px', marginLeft: 'auto', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={handlePrev}
               disabled={isFirst}
               style={{
-                minHeight: '44px',
-                padding: '0 16px',
+                minHeight: isMobile ? '36px' : '44px',
+                padding: isMobile ? '0 12px' : '0 16px',
                 borderRadius: '8px',
                 backgroundColor: isFirst ? '#111827' : '#1e293b',
                 border: `1px solid ${isFirst ? '#334155' : '#475569'}`,
                 color: isFirst ? '#94a3b8' : '#f8fafc',
-                fontSize: '13.5px',
+                fontSize: isMobile ? '12px' : '13.5px',
                 fontWeight: 700,
                 cursor: isFirst ? 'not-allowed' : 'pointer',
                 opacity: isFirst ? 0.65 : 1,
@@ -516,13 +524,13 @@ export const TutorialGuideModal: React.FC = () => {
               type="button"
               onClick={handleNext}
               style={{
-                minHeight: '44px',
-                padding: '0 20px',
+                minHeight: isMobile ? '36px' : '44px',
+                padding: isMobile ? '0 14px' : '0 20px',
                 borderRadius: '8px',
                 backgroundColor: isLast && !isAppLaunched ? '#047857' : '#0369a1',
                 border: isLast && !isAppLaunched ? '1.5px solid #34d399' : '1.5px solid #38bdf8',
                 color: '#ffffff',
-                fontSize: '13.5px',
+                fontSize: isMobile ? '12px' : '13.5px',
                 fontWeight: 800,
                 cursor: 'pointer',
               }}

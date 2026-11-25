@@ -1,20 +1,110 @@
 import React, { useState, useEffect } from 'react';
-import { useSimStore, SOP_STEPS } from '../../store/useSimStore';
+import { useSimStore, SOP_STEPS, JOB_ORDER_PRESETS, canTriggerQuickMelt60s } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { useViewportProfile } from './useViewportProfile';
 
-function detectMobilePortrait(): boolean {
-  if (typeof window === 'undefined') return false;
-  return window.innerWidth <= 768;
-}
+const Step18TelemetryCard: React.FC = React.memo(() => {
+  const singleMoldFillLevel = useSimStore((s) => s.singleMoldFillLevel);
+  const cranePosition = useSimStore((s) => s.cranePosition);
+  const isLadlePouringToMold = useSimStore((s) => s.isLadlePouringToMold);
 
-function detectTouchPerformance(): boolean {
-  if (typeof window === 'undefined') return false;
+  const isMoldFull = singleMoldFillLevel >= 0.90;
+  const moldPct = Math.min(100, Math.round(singleMoldFillLevel * 100));
+  const distToStandby = Math.hypot(cranePosition[0] - 4.0, cranePosition[2] - 0.0);
+  const isLadleReturned = distToStandby <= 1.25 && !isLadlePouringToMold;
+
   return (
-    window.innerWidth <= 840 ||
-    (window.innerHeight <= 520 && window.innerWidth <= 960) ||
-    /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    <div
+      style={{
+        marginTop: '10px',
+        padding: '10px 12px',
+        borderRadius: '7px',
+        background: 'rgba(15, 23, 42, 0.78)',
+        border: '1px solid rgba(56, 189, 248, 0.45)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '6px',
+      }}
+    >
+      <div style={{ fontSize: '10px', fontWeight: 800, color: '#38bdf8', letterSpacing: '0.03em' }}>
+        SYARAT PENYELESAIAN ADEGAN 18 (2 TAHAP WAJIB):
+      </div>
+
+      {/* Sub-step 1: Pouring into Single Sand Mold */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '5px 8px',
+          borderRadius: '5px',
+          background: isMoldFull ? 'rgba(16, 185, 129, 0.16)' : 'rgba(30, 41, 59, 0.7)',
+          border: `1px solid ${isMoldFull ? 'rgba(74, 222, 128, 0.45)' : 'rgba(71, 85, 105, 0.5)'}`,
+          fontSize: '11px',
+        }}
+      >
+        <span style={{ color: isMoldFull ? '#4ade80' : '#e2e8f0', fontWeight: 700 }}>
+          {isMoldFull ? '✓ 1. Cetakan Pasir Terisi Penuh' : '1. Tuang ke Cetakan Pasir Tunggal'}
+        </span>
+        <span style={{ fontWeight: 800, color: isMoldFull ? '#4ade80' : '#fbbf24' }}>
+          {moldPct}%
+        </span>
+      </div>
+
+      {/* Sub-step 2: Return Ladle to Original Standby Position */}
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '3px',
+          padding: '6px 8px',
+          borderRadius: '5px',
+          background:
+            isMoldFull && isLadleReturned
+              ? 'rgba(16, 185, 129, 0.16)'
+              : isMoldFull
+              ? 'rgba(245, 158, 11, 0.16)'
+              : 'rgba(30, 41, 59, 0.7)',
+          border: `1px solid ${
+            isMoldFull && isLadleReturned
+              ? 'rgba(74, 222, 128, 0.45)'
+              : isMoldFull
+              ? 'rgba(251, 191, 36, 0.55)'
+              : 'rgba(71, 85, 105, 0.5)'
+          }`,
+          fontSize: '11px',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span
+            style={{
+              color: isMoldFull && isLadleReturned ? '#4ade80' : isMoldFull ? '#fde047' : '#cbd5e1',
+              fontWeight: 700,
+            }}
+          >
+            {isMoldFull && isLadleReturned
+              ? '✓ 2. Ladel Kembali di Posisi Semula'
+              : '2. Kembalikan Ladel ke Posisi Semula (Standby)'}
+          </span>
+          <span
+            style={{
+              fontSize: '10px',
+              fontWeight: 800,
+              color: isLadleReturned ? '#4ade80' : '#fbbf24',
+            }}
+          >
+            {isLadleReturned ? 'SIAP' : `Jarak: ${distToStandby.toFixed(1)}m`}
+          </span>
+        </div>
+        <div style={{ fontSize: '10px', color: '#94a3b8', lineHeight: '1.35' }}>
+          {isMoldFull && !isLadleReturned
+            ? `Tegakkan roda ladel ke 0°, lalu gunakan 6 tombol arah Remot Crane (tekan ◀ TROLLEY L) hingga ladel berada di Area Parkir Semula (X: 4.0m, Z: 0.0m | Posisi saat ini X: ${cranePosition[0].toFixed(1)}m, Z: ${cranePosition[2].toFixed(1)}m).`
+            : 'Setelah penuangan selesai, geser kembali ladel ke titik parkir awal menggunakan tombol arah Remot Crane.'}
+        </div>
+      </div>
+    </div>
   );
-}
+});
 
 export const SOPGuidePanel: React.FC = () => {
   const isSopMode = useSimStore((s) => s.isSopMode);
@@ -27,17 +117,8 @@ export const SOPGuidePanel: React.FC = () => {
   const isSopPanelOpen = useSimStore((s) => s.isSopPanelOpen);
   const setIsSopPanelOpen = useSimStore((s) => s.setIsSopPanelOpen);
 
-  const [isMobile, setIsMobile] = useState<boolean>(() => detectMobilePortrait());
-  const [isLiteBackdrop, setIsLiteBackdrop] = useState<boolean>(() => detectTouchPerformance());
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(detectMobilePortrait());
-      setIsLiteBackdrop(detectTouchPerformance());
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const { isMobile, isShortLandscape } = useViewportProfile();
+  const isLiteBackdrop = isMobile;
 
   // Only keep the two time-acceleration actions allowed by user:
   // 1. Scene 14: triggerQuickMelt60s (Akselerasi Peleburan 60 Detik)
@@ -50,18 +131,34 @@ export const SOPGuidePanel: React.FC = () => {
   const preheatTimerRemaining = useSimStore((s) => s.preheatTimerRemaining);
   const isPreheatDone = useSimStore((s) => s.isPreheatDone);
   const potensioKw = useSimStore((s) => s.potensioKw);
+  const powerSetpoint = useSimStore((s) => s.powerSetpoint);
   const coilOn = useSimStore((s) => s.coilOn);
+  const ac1On = useSimStore((s) => s.ac1On);
+  const masterPowerOn = useSimStore((s) => s.masterPowerOn);
+  const controlPowerKeyOn = useSimStore((s) => s.controlPowerKeyOn);
+  const emergencyTripped = useSimStore((s) => s.emergencyTripped);
+  const holdingPowerVerified = useSimStore((s) => s.holdingPowerVerified);
 
-  // Scene 18 live mold pouring & ladle return-to-standby telemetry (read-only indicator)
-  const singleMoldFillLevel = useSimStore((s) => s.singleMoldFillLevel);
-  const cranePosition = useSimStore((s) => s.cranePosition);
-  const isLadlePouringToMold = useSimStore((s) => s.isLadlePouringToMold);
+  const isQuickMeltReady = canTriggerQuickMelt60s({
+    controlPowerKeyOn,
+    masterPowerOn,
+    ac1On,
+    coilOn,
+    emergencyTripped,
+    potensioKw,
+    powerSetpoint,
+  });
+  const immersionTempC = useSimStore((s) => s.immersionTempC);
+  const jobOrder = useSimStore((s) => s.jobOrder);
 
   const timeLapse5HoursActive = useSimStore((s) => s.timeLapse5HoursActive);
   const timeLapse5HoursDone = useSimStore((s) => s.timeLapse5HoursDone);
   const startTimeLapse5Hours = useSimStore((s) => s.startTimeLapse5Hours);
   const shutdownCoolingPumpOff = useSimStore((s) => s.shutdownCoolingPumpOff);
   const setReportCardOpen = useSimStore((s) => s.setReportCardOpen);
+  const apdItems = useSimStore((s) => s.apdItems);
+  const isAllApdEquipped =
+    apdItems.helmet && apdItems.mask && apdItems.apron && apdItems.gloves && apdItems.boots;
 
   const [showClue, setShowClue] = useState(false);
 
@@ -84,17 +181,19 @@ export const SOPGuidePanel: React.FC = () => {
   const totalCompleted = Object.values(sopStepCompletedMap).filter(Boolean).length;
   const progressPercent = Math.round((totalCompleted / SOP_STEPS.length) * 100);
 
-  // On mobile when collapsed, render a minimal, thumb-friendly floating pill
+  // On mobile when collapsed, render a slim thumb pill just beneath top header / K3 banner
   if (isMobile && !isSopPanelOpen) {
     return (
       <div
         style={{
           position: 'fixed',
-          top: '58px',
-          left: '12px',
+          top: isShortLandscape
+            ? (isAllApdEquipped ? '46px' : '78px')
+            : (isAllApdEquipped ? '84px' : '136px'),
+          left: '8px',
           zIndex: 60,
           pointerEvents: 'auto',
-          maxWidth: 'calc(100vw - 24px)',
+          maxWidth: 'calc(100vw - 16px)',
           fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         }}
       >
@@ -105,28 +204,28 @@ export const SOPGuidePanel: React.FC = () => {
             setIsSopPanelOpen(true);
           }}
           style={{
-            height: '44px',
+            height: '36px',
             minWidth: '44px',
             background: 'rgba(15, 23, 42, 0.94)',
             border: '1px solid rgba(56, 189, 248, 0.5)',
-            borderRadius: '22px',
-            padding: '0 14px',
+            borderRadius: '18px',
+            padding: '0 10px',
             color: '#f8fafc',
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.5)',
+            gap: '6px',
+            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.5)',
             cursor: 'pointer',
           }}
           title="Buka Panduan SOP Praktikum"
         >
-          <span style={{ fontSize: '10px', fontWeight: 800, background: '#0284c7', color: '#fff', padding: '2px 6px', borderRadius: '4px' }}>
+          <span style={{ fontSize: '9.5px', fontWeight: 800, background: '#0284c7', color: '#fff', padding: '1px 5px', borderRadius: '4px' }}>
             SOP {currentStep.number}/{SOP_STEPS.length}
           </span>
-          <span style={{ fontSize: '11px', fontWeight: 700, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '170px' }}>
+          <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '150px' }}>
             {currentStep.title}
           </span>
-          <span style={{ color: '#38bdf8', fontSize: '12px' }}>▲ Buka</span>
+          <span style={{ color: '#38bdf8', fontSize: '10.5px', fontWeight: 800 }}>Buka</span>
         </button>
       </div>
     );
@@ -137,20 +236,28 @@ export const SOPGuidePanel: React.FC = () => {
       onPointerDown={(e) => e.stopPropagation()}
       style={isMobile ? {
         position: 'fixed',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        width: '100%',
-        maxHeight: '72dvh',
+        top: isShortLandscape
+          ? (isAllApdEquipped ? '46px' : '78px')
+          : (isAllApdEquipped ? '84px' : '136px'),
+        left: '8px',
+        width: isShortLandscape ? '265px' : 'min(295px, calc(100vw - 16px))',
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: isShortLandscape
+          ? (isAllApdEquipped ? 'calc(100dvh - 214px)' : 'calc(100dvh - 248px)')
+          : (isAllApdEquipped ? '44dvh' : '38dvh'),
+        display: 'flex',
+        flexDirection: 'column',
         zIndex: 90,
         pointerEvents: 'auto',
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       } : {
         position: 'absolute',
-        top: '76px',
+        top: isAllApdEquipped ? '62px' : '122px',
         left: '16px',
-        width: '420px',
+        width: '360px',
         maxWidth: 'calc(100vw - 32px)',
+        display: 'flex',
+        flexDirection: 'column',
         zIndex: 60,
         pointerEvents: 'auto',
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -162,9 +269,14 @@ export const SOPGuidePanel: React.FC = () => {
           background: isLiteBackdrop ? 'rgba(15, 23, 42, 0.96)' : 'rgba(15, 23, 42, 0.95)',
           backdropFilter: isLiteBackdrop ? 'none' : 'blur(16px)',
           border: '1px solid rgba(51, 65, 85, 0.8)',
-          borderRadius: isMobile ? '16px 16px 0 0' : '12px',
-          boxShadow: '0 12px 32px rgba(0, 0, 0, 0.6)',
+          borderRadius: isMobile ? '10px' : '12px',
+          boxShadow: '0 10px 28px rgba(0, 0, 0, 0.6)',
           overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          flex: '1 1 auto',
+          minHeight: 0,
+          maxHeight: '100%',
         }}
       >
         {/* Panel Header */}
@@ -173,37 +285,38 @@ export const SOPGuidePanel: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: isMobile ? '12px 16px' : '10px 14px',
+            padding: isMobile ? '6px 10px' : '10px 14px',
             background: 'linear-gradient(180deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%)',
             borderBottom: '1px solid rgba(51, 65, 85, 0.6)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '8px', minWidth: 0 }}>
             <span
               style={{
-                fontSize: '10px',
+                fontSize: isMobile ? '8.5px' : '10px',
                 fontWeight: 800,
                 color: '#38bdf8',
                 background: 'rgba(56, 189, 248, 0.15)',
                 border: '1px solid rgba(56, 189, 248, 0.4)',
-                padding: '2px 6px',
+                padding: isMobile ? '1px 4px' : '2px 6px',
                 borderRadius: '4px',
                 letterSpacing: '0.04em',
+                flexShrink: 0,
               }}
             >
               PANDUAN
             </span>
-            <div>
-              <div style={{ fontSize: '12px', fontWeight: 800, color: '#f8fafc', letterSpacing: '0.01em' }}>
-                PANDUAN PRAKTIKUM PELEBURAN
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: isMobile ? '10.5px' : '12px', fontWeight: 800, color: '#f8fafc', letterSpacing: '0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {isMobile ? 'PANDUAN PRAKTIKUM' : 'PANDUAN PRAKTIKUM PELEBURAN'}
               </div>
-              <div style={{ fontSize: '10px', color: '#94a3b8' }}>
-                Simulator Tanur Induksi • Adegan {currentStep.number} / {SOP_STEPS.length}
+              <div style={{ fontSize: isMobile ? '9px' : '10px', color: '#94a3b8' }}>
+                Adegan {currentStep.number} / {SOP_STEPS.length}
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
             <button
               onClick={() => {
                 inductionAudio.resume();
@@ -214,12 +327,12 @@ export const SOPGuidePanel: React.FC = () => {
                 background: 'rgba(51, 65, 85, 0.6)',
                 border: 'none',
                 color: '#cbd5e1',
-                padding: '0 12px',
-                minHeight: '44px',
-                minWidth: '44px',
+                padding: isMobile ? '0 8px' : '0 12px',
+                minHeight: isMobile ? '34px' : '44px',
+                minWidth: isMobile ? '34px' : '44px',
                 borderRadius: '6px',
                 cursor: 'pointer',
-                fontSize: '12px',
+                fontSize: isMobile ? '10px' : '12px',
                 fontWeight: 600,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -227,7 +340,7 @@ export const SOPGuidePanel: React.FC = () => {
               }}
               title={isSopPanelOpen ? 'Ciutkan Panel' : 'Buka Panel'}
             >
-              {isSopPanelOpen ? '▲ Ciutkan' : '▼ Buka'}
+              {isSopPanelOpen ? (isMobile ? 'Ciut' : '▲ Ciutkan') : 'Buka'}
             </button>
 
             <button
@@ -236,12 +349,12 @@ export const SOPGuidePanel: React.FC = () => {
                 background: 'rgba(239, 68, 68, 0.2)',
                 border: '1px solid rgba(239, 68, 68, 0.5)',
                 color: '#fca5a5',
-                padding: '0 12px',
-                minHeight: '44px',
-                minWidth: '44px',
+                padding: isMobile ? '0 8px' : '0 12px',
+                minHeight: isMobile ? '34px' : '44px',
+                minWidth: isMobile ? '34px' : '44px',
                 borderRadius: '6px',
                 cursor: 'pointer',
-                fontSize: '12px',
+                fontSize: isMobile ? '11px' : '12px',
                 fontWeight: 700,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -255,12 +368,12 @@ export const SOPGuidePanel: React.FC = () => {
         </div>
 
         {/* Overall Progress Bar */}
-        <div style={{ padding: '8px 14px', background: 'rgba(15, 23, 42, 0.7)', borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: '#cbd5e1', marginBottom: '4px' }}>
-            <span>Kemajuan Praktikum ({totalCompleted}/{SOP_STEPS.length} Adegan Terverifikasi)</span>
+        <div style={{ padding: isMobile ? '5px 10px' : '8px 14px', background: 'rgba(15, 23, 42, 0.7)', borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: isMobile ? '9px' : '10px', color: '#cbd5e1', marginBottom: '3px' }}>
+            <span>{isMobile ? `Progres (${totalCompleted}/${SOP_STEPS.length})` : `Kemajuan Praktikum (${totalCompleted}/${SOP_STEPS.length} Adegan Terverifikasi)`}</span>
             <span style={{ fontWeight: 800, color: progressPercent >= 75 ? '#4ade80' : '#38bdf8' }}>{progressPercent}% (KKM 75%)</span>
           </div>
-          <div style={{ height: '6px', background: 'rgba(51, 65, 85, 0.6)', borderRadius: '3px', overflow: 'hidden' }}>
+          <div style={{ height: isMobile ? '4px' : '6px', background: 'rgba(51, 65, 85, 0.6)', borderRadius: '3px', overflow: 'hidden' }}>
             <div
               style={{
                 width: `${progressPercent}%`,
@@ -278,8 +391,14 @@ export const SOPGuidePanel: React.FC = () => {
         {isSopPanelOpen && (
           <div
             style={{
-              padding: '14px',
-              maxHeight: isMobile ? 'calc(72dvh - 120px)' : 'calc(100dvh - 195px)',
+              padding: isMobile ? '8px 10px' : '12px',
+              flex: isMobile ? '1 1 auto' : undefined,
+              minHeight: isMobile ? 0 : undefined,
+              maxHeight: isShortLandscape
+                ? undefined
+                : isMobile
+                  ? (isAllApdEquipped ? 'calc(44dvh - 76px)' : 'calc(38dvh - 76px)')
+                  : (isAllApdEquipped ? 'calc(100dvh - 220px)' : 'calc(100dvh - 280px)'),
               overflowY: 'auto',
               overscrollBehavior: 'contain',
               WebkitOverflowScrolling: 'touch',
@@ -310,9 +429,9 @@ export const SOPGuidePanel: React.FC = () => {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(7, 1fr)',
-                gap: '4px',
-                marginBottom: '12px',
+                gridTemplateColumns: isMobile ? 'repeat(10, 1fr)' : 'repeat(7, 1fr)',
+                gap: isMobile ? '3px' : '4px',
+                marginBottom: isMobile ? '8px' : '12px',
               }}
             >
               {SOP_STEPS.map((s, idx) => {
@@ -340,23 +459,23 @@ export const SOPGuidePanel: React.FC = () => {
                           : 'rgba(51, 65, 85, 0.5)'
                       }`,
                       color: isSelected ? '#ffffff' : isDone ? '#4ade80' : '#94a3b8',
-                      padding: '5px 0',
-                      borderRadius: '5px',
+                      padding: isMobile ? '2px 0' : '5px 0',
+                      borderRadius: '4px',
                       cursor: 'pointer',
-                      fontSize: '10px',
+                      fontSize: isMobile ? '9px' : '10px',
                       fontWeight: 800,
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       gap: '1px',
                       transition: 'all 0.15s ease',
-                      minHeight: '34px',
+                      minHeight: isMobile ? '24px' : '34px',
                       justifyContent: 'center',
                     }}
                     title={`Adegan ${s.number}: ${s.title}`}
                   >
                     <span>{s.number}</span>
-                    <span style={{ fontSize: '8px' }}>{isDone ? '✓' : '•'}</span>
+                    {!isMobile && <span style={{ fontSize: '8px' }}>{isDone ? '✓' : '•'}</span>}
                   </button>
                 );
               })}
@@ -368,8 +487,8 @@ export const SOPGuidePanel: React.FC = () => {
                 background: 'rgba(30, 41, 59, 0.65)',
                 border: '1px solid rgba(51, 65, 85, 0.7)',
                 borderRadius: '8px',
-                padding: '12px',
-                marginBottom: '12px',
+                padding: isMobile ? '8px 10px' : '12px',
+                marginBottom: isMobile ? '8px' : '12px',
               }}
             >
               {/* Header Badges */}
@@ -550,12 +669,13 @@ export const SOPGuidePanel: React.FC = () => {
                 );
               })()}
 
-              {/* ADEGAN 18: 2-STAGE CHECKLIST (POUR MOLD 100% + RETURN LADLE TO STANDBY POSITION) */}
-              {currentStep.number === 18 && (() => {
-                const isMoldFull = singleMoldFillLevel >= 0.90;
-                const moldPct = Math.min(100, Math.round(singleMoldFillLevel * 100));
-                const distToStandby = Math.hypot(cranePosition[0] - 4.0, cranePosition[2] - 0.0);
-                const isLadleReturned = distToStandby <= 1.25 && !isLadlePouringToMold;
+              {/* ADEGAN 16: 2-STAGE CHECKLIST (TURUNKAN DAYA KE HOLDING 35 KW + PIROMETER CELUP) */}
+              {currentStep.number === 16 && (() => {
+                const orderInfo = JOB_ORDER_PRESETS[jobOrder];
+                const minTargetTemp = orderInfo ? orderInfo.targetTempC - orderInfo.targetToleranceC : 1370;
+                const isHoldingDone =
+                  (holdingPowerVerified || (coilOn && potensioKw >= 30 && potensioKw <= 40)) && potensioKw <= 40;
+                const isTempMeasured = immersionTempC !== null && immersionTempC >= minTargetTemp;
 
                 return (
                   <div
@@ -571,10 +691,9 @@ export const SOPGuidePanel: React.FC = () => {
                     }}
                   >
                     <div style={{ fontSize: '10px', fontWeight: 800, color: '#38bdf8', letterSpacing: '0.03em' }}>
-                      SYARAT PENYELESAIAN ADEGAN 18 (2 TAHAP WAJIB):
+                      SYARAT PENYELESAIAN ADEGAN 16 (2 TAHAP WAJIB):
                     </div>
 
-                    {/* Sub-step 1: Pouring into Single Sand Mold */}
                     <div
                       style={{
                         display: 'flex',
@@ -582,106 +701,107 @@ export const SOPGuidePanel: React.FC = () => {
                         alignItems: 'center',
                         padding: '5px 8px',
                         borderRadius: '5px',
-                        background: isMoldFull ? 'rgba(16, 185, 129, 0.16)' : 'rgba(30, 41, 59, 0.7)',
-                        border: `1px solid ${isMoldFull ? 'rgba(74, 222, 128, 0.45)' : 'rgba(71, 85, 105, 0.5)'}`,
+                        background: isHoldingDone ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.14)',
+                        border: `1px solid ${isHoldingDone ? 'rgba(74, 222, 128, 0.45)' : 'rgba(251, 191, 36, 0.5)'}`,
                         fontSize: '11px',
+                        gap: '6px',
                       }}
                     >
-                      <span style={{ color: isMoldFull ? '#4ade80' : '#e2e8f0', fontWeight: 700 }}>
-                        {isMoldFull ? '✓ 1. Cetakan Pasir Terisi Penuh' : '1. Tuang ke Cetakan Pasir Tunggal'}
+                      <span style={{ color: isHoldingDone ? '#4ade80' : '#fde047', fontWeight: 700 }}>
+                        {isHoldingDone
+                          ? '✓ 1. Daya diturunkan ke Holding 35 kW'
+                          : '1. Turunkan Daya ke Holding 35 kW (30-40 kW)'}
                       </span>
-                      <span style={{ fontWeight: 800, color: isMoldFull ? '#4ade80' : '#fbbf24' }}>
-                        {moldPct}%
+                      <span style={{ fontWeight: 800, color: isHoldingDone ? '#4ade80' : '#fbbf24', flexShrink: 0 }}>
+                        {potensioKw} kW
                       </span>
                     </div>
 
-                    {/* Sub-step 2: Return Ladle to Original Standby Position */}
                     <div
                       style={{
                         display: 'flex',
-                        flexDirection: 'column',
-                        gap: '3px',
-                        padding: '6px 8px',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '5px 8px',
                         borderRadius: '5px',
-                        background:
-                          isMoldFull && isLadleReturned
-                            ? 'rgba(16, 185, 129, 0.16)'
-                            : isMoldFull
-                            ? 'rgba(245, 158, 11, 0.16)'
-                            : 'rgba(30, 41, 59, 0.7)',
-                        border: `1px solid ${
-                          isMoldFull && isLadleReturned
-                            ? 'rgba(74, 222, 128, 0.45)'
-                            : isMoldFull
-                            ? 'rgba(251, 191, 36, 0.55)'
-                            : 'rgba(71, 85, 105, 0.5)'
-                        }`,
+                        background: isTempMeasured ? 'rgba(16, 185, 129, 0.16)' : 'rgba(30, 41, 59, 0.7)',
+                        border: `1px solid ${isTempMeasured ? 'rgba(74, 222, 128, 0.45)' : 'rgba(71, 85, 105, 0.5)'}`,
                         fontSize: '11px',
+                        gap: '6px',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span
-                          style={{
-                            color: isMoldFull && isLadleReturned ? '#4ade80' : isMoldFull ? '#fde047' : '#cbd5e1',
-                            fontWeight: 700,
-                          }}
-                        >
-                          {isMoldFull && isLadleReturned
-                            ? '✓ 2. Ladel Kembali di Posisi Semula'
-                            : '2. Kembalikan Ladel ke Posisi Semula (Standby)'}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: '10px',
-                            fontWeight: 800,
-                            color: isLadleReturned ? '#4ade80' : '#fbbf24',
-                          }}
-                        >
-                          {isLadleReturned ? 'SIAP' : `Jarak: ${distToStandby.toFixed(1)}m`}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '10px', color: '#94a3b8', lineHeight: '1.35' }}>
-                        {isMoldFull && !isLadleReturned
-                          ? `Tegakkan roda ladel ke 0°, lalu gunakan 6 tombol arah Remot Crane (tekan ◀ TROLLEY L) hingga ladel berada di Area Parkir Semula (X: 4.0m, Z: 0.0m | Posisi saat ini X: ${cranePosition[0].toFixed(1)}m, Z: ${cranePosition[2].toFixed(1)}m).`
-                          : 'Setelah penuangan selesai, geser kembali ladel ke titik parkir awal menggunakan tombol arah Remot Crane.'}
-                      </div>
+                      <span style={{ color: isTempMeasured ? '#4ade80' : '#e2e8f0', fontWeight: 700 }}>
+                        {isTempMeasured
+                          ? '✓ 2. Suhu Pirometer Terverifikasi'
+                          : `2. Celup Pirometer (>= ${minTargetTemp}°C)`}
+                      </span>
+                      <span style={{ fontWeight: 800, color: isTempMeasured ? '#4ade80' : '#94a3b8', flexShrink: 0 }}>
+                        {immersionTempC !== null ? `${Math.round(immersionTempC)}°C` : 'Belum'}
+                      </span>
                     </div>
                   </div>
                 );
               })()}
+
+              {/* ADEGAN 18: 2-STAGE CHECKLIST (POUR MOLD 100% + RETURN LADLE TO STANDBY POSITION) */}
+              {currentStep.number === 18 && <Step18TelemetryCard />}
             </div>
 
             {/* ONLY 2 TIME-ACCELERATION SHORTCUTS ALLOWED: SCENE 14 (60s Melt) & SCENE 20 (5h Time-Lapse) */}
             {(currentStep.number === 14 || currentStep.number === 20) && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
                 {currentStep.number === 14 && (
-                  <button
-                    onClick={() => {
-                      triggerQuickMelt60s();
-                    }}
-                    disabled={isMeltingFastForward}
-                    style={{
-                      background: isMeltingFastForward
-                        ? 'rgba(234, 88, 12, 0.4)'
-                        : 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
-                      border: `1px solid ${isMeltingFastForward ? '#fb923c' : '#f59e0b'}`,
-                      color: '#ffffff',
-                      padding: '10px 14px',
-                      borderRadius: '6px',
-                      cursor: isMeltingFastForward ? 'default' : 'pointer',
-                      fontSize: '12px',
-                      fontWeight: 800,
-                      minHeight: '44px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    {isMeltingFastForward
-                      ? `⏳ Peleburan 60 Detik Berjalan: ${Math.ceil(meltingCountdown)}s`
-                      : '⚡ Akselerasi Peleburan 60 Detik (Simulasi Cepat)'}
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <button
+                      onClick={() => {
+                        triggerQuickMelt60s();
+                      }}
+                      disabled={isMeltingFastForward || !isQuickMeltReady}
+                      style={{
+                        background: isMeltingFastForward
+                          ? 'rgba(234, 88, 12, 0.4)'
+                          : isQuickMeltReady
+                          ? 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'
+                          : 'rgba(30, 41, 59, 0.75)',
+                        border: `1px solid ${
+                          isMeltingFastForward ? '#fb923c' : isQuickMeltReady ? '#f59e0b' : '#475569'
+                        }`,
+                        color: isQuickMeltReady || isMeltingFastForward ? '#ffffff' : '#94a3b8',
+                        padding: '10px 14px',
+                        borderRadius: '6px',
+                        cursor: isMeltingFastForward || !isQuickMeltReady ? 'not-allowed' : 'pointer',
+                        fontSize: '12px',
+                        fontWeight: 800,
+                        minHeight: '44px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        opacity: !isQuickMeltReady && !isMeltingFastForward ? 0.85 : 1,
+                      }}
+                    >
+                      {isMeltingFastForward
+                        ? `⏳ Peleburan 60 Detik Berjalan: ${Math.ceil(meltingCountdown)}s`
+                        : isQuickMeltReady
+                        ? '⚡ Akselerasi Peleburan 60 Detik (Simulasi Cepat)'
+                        : `🔒 Naikkan Potensio Manual ke 150 kW (${Math.round(potensioKw)}/150 kW)`}
+                    </button>
+                    {!isQuickMeltReady && !isMeltingFastForward && (
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          color: '#fbbf24',
+                          lineHeight: 1.4,
+                          padding: '6px 8px',
+                          borderRadius: '5px',
+                          background: 'rgba(180, 83, 9, 0.14)',
+                          border: '1px solid rgba(245, 158, 11, 0.3)',
+                        }}
+                      >
+                        Buka layar mengambang panel kabinet oranye, pastikan START/AC1 aktif, lalu putar potensio manual hingga <strong>150 kW</strong> untuk membuka tombol ini.
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {currentStep.number === 20 && (
@@ -781,7 +901,7 @@ export const SOPGuidePanel: React.FC = () => {
             </div>
 
             {/* Step Navigation Buttons */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', borderTop: '1px solid rgba(51, 65, 85, 0.5)', paddingTop: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', borderTop: '1px solid rgba(51, 65, 85, 0.5)', paddingTop: isMobile ? '8px' : '12px' }}>
               <button
                 onClick={() => {
                   inductionAudio.resume();
@@ -793,12 +913,12 @@ export const SOPGuidePanel: React.FC = () => {
                   background: 'rgba(30, 41, 59, 0.7)',
                   border: '1px solid rgba(71, 85, 105, 0.6)',
                   color: currentSopStepIndex === 0 ? '#64748b' : '#cbd5e1',
-                  padding: '8px 12px',
+                  padding: isMobile ? '4px 8px' : '8px 12px',
                   borderRadius: '6px',
                   cursor: currentSopStepIndex === 0 ? 'not-allowed' : 'pointer',
-                  fontSize: '12px',
+                  fontSize: isMobile ? '10.5px' : '12px',
                   fontWeight: 600,
-                  minHeight: '44px',
+                  minHeight: isMobile ? '36px' : '44px',
                 }}
               >
                 ◀ Sebelumnya
@@ -817,12 +937,12 @@ export const SOPGuidePanel: React.FC = () => {
                     : 'rgba(30, 41, 59, 0.7)',
                   border: `1px solid ${isCurrentCompleted ? '#38bdf8' : 'rgba(71, 85, 105, 0.6)'}`,
                   color: isCurrentCompleted ? '#ffffff' : '#cbd5e1',
-                  padding: '8px 12px',
+                  padding: isMobile ? '4px 8px' : '8px 12px',
                   borderRadius: '6px',
                   cursor: currentSopStepIndex === SOP_STEPS.length - 1 ? 'not-allowed' : 'pointer',
-                  fontSize: '12px',
+                  fontSize: isMobile ? '10.5px' : '12px',
                   fontWeight: 700,
-                  minHeight: '44px',
+                  minHeight: isMobile ? '36px' : '44px',
                 }}
               >
                 Selanjutnya ▶

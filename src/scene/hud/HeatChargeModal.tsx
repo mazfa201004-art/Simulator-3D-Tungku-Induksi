@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { useViewportProfile } from './useViewportProfile';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
 import { inductionAudio } from '../fx/InductionAudio';
 
@@ -24,6 +25,7 @@ function parseDecimalKg(raw: string, maxKg: number): number {
 }
 
 export const HeatChargeModal: React.FC = () => {
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
   const isHeatModalOpen = useSimStore((s) => s.isHeatModalOpen);
   const setHeatModalOpen = useSimStore((s) => s.setHeatModalOpen);
   const isMeltingJobSheetOpen = useSimStore((s) => s.isMeltingJobSheetOpen);
@@ -225,7 +227,7 @@ export const HeatChargeModal: React.FC = () => {
           position: 'relative',
           width: '100%',
           maxWidth: '900px',
-          maxHeight: '92vh',
+          maxHeight: '92dvh',
           backgroundColor: '#0f172a',
           border: '1px solid #334155',
           borderRadius: '16px',
@@ -240,22 +242,22 @@ export const HeatChargeModal: React.FC = () => {
         {/* HEADER */}
         <div
           style={{
-            padding: '16px 24px',
+            padding: isMobile ? '10px 14px' : '16px 24px',
             backgroundColor: '#090d16',
             borderBottom: '1px solid #1e293b',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '16px',
+            gap: isMobile ? '8px' : '16px',
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '8px' : '14px' }}>
             <div
               style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '10px',
+                width: isMobile ? '34px' : '44px',
+                height: isMobile ? '34px' : '44px',
+                borderRadius: isMobile ? '8px' : '10px',
                 backgroundColor: 'rgba(245, 158, 11, 0.15)',
                 border: '1px solid rgba(245, 158, 11, 0.4)',
                 display: 'flex',
@@ -263,8 +265,9 @@ export const HeatChargeModal: React.FC = () => {
                 justifyContent: 'center',
                 color: '#fbbf24',
                 fontWeight: 900,
-                fontSize: '15px',
+                fontSize: isMobile ? '11.5px' : '15px',
                 letterSpacing: '0.04em',
+                flexShrink: 0,
               }}
             >
               HEAT
@@ -276,20 +279,20 @@ export const HeatChargeModal: React.FC = () => {
                     backgroundColor: 'rgba(245, 158, 11, 0.2)',
                     color: '#fcd34d',
                     border: '1px solid rgba(245, 158, 11, 0.4)',
-                    padding: '2px 8px',
+                    padding: '2px 7px',
                     borderRadius: '4px',
-                    fontSize: '10px',
+                    fontSize: isMobile ? '9px' : '10px',
                     fontWeight: 800,
-                    letterSpacing: '0.08em',
+                    letterSpacing: '0.06em',
                   }}
                 >
                   SIMULATOR PELEBURAN LOGAM • FORMULASI MUATAN
                 </span>
               </div>
-              <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: '#ffffff' }}>
+              <h2 style={{ margin: 0, fontSize: isMobile ? '14px' : '17px', fontWeight: 700, color: '#ffffff' }}>
                 Laporan Formulasi Muatan Peleburan (Heat Formulation Sheet)
               </h2>
-              <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
+              <div style={{ fontSize: isMobile ? '10px' : '11px', color: '#94a3b8', marginTop: '2px' }}>
                 Standar Operasi Tanur Induksi • Kapasitas Krusibel 250 kg • Input Manual Sesuai Job Order
               </div>
             </div>
@@ -339,17 +342,30 @@ export const HeatChargeModal: React.FC = () => {
         </div>
 
         {/* BODY */}
-        <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div
+          style={{
+            padding: isMobile ? '10px 14px' : '20px 24px',
+            overflowY: 'auto',
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: isMobile ? '10px' : '16px',
+          }}
+        >
           {/* Metadata Cards Row */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-              gap: '12px',
+              gridTemplateColumns: isShortLandscape
+                ? 'repeat(4, minmax(0, 1fr))'
+                : isCompactPortrait
+                  ? 'repeat(2, minmax(0, 1fr))'
+                  : 'repeat(auto-fit, minmax(140px, 1fr))',
+              gap: isMobile ? '8px' : '12px',
               backgroundColor: '#090d16',
               border: '1px solid #1e293b',
-              borderRadius: '12px',
-              padding: '12px 16px',
+              borderRadius: isMobile ? '10px' : '12px',
+              padding: isMobile ? '8px 10px' : '12px 16px',
             }}
           >
             <div>
@@ -453,17 +469,25 @@ export const HeatChargeModal: React.FC = () => {
             </div>
 
             {/* Two-Column Input Grid (Responsive on narrow phone viewports) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '16px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isShortLandscape
+                  ? 'repeat(2, minmax(0, 1fr))'
+                  : 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
+                gap: isMobile ? '10px' : '16px',
+              }}
+            >
               {/* COLUMN 1: 1. BAHAN DASAR (BASE CHARGE) */}
               <div
                 style={{
                   backgroundColor: '#090d16',
                   border: '1px solid #1e293b',
-                  borderRadius: '12px',
-                  padding: '16px',
+                  borderRadius: isMobile ? '10px' : '12px',
+                  padding: isMobile ? '10px 12px' : '16px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '14px',
+                  gap: isMobile ? '10px' : '14px',
                 }}
               >
                 <div
@@ -1131,13 +1155,13 @@ export const HeatChargeModal: React.FC = () => {
         {/* FOOTER ACTIONS */}
         <div
           style={{
-            padding: '14px 24px',
+            padding: isMobile ? '10px 14px' : '14px 24px',
             backgroundColor: '#090d16',
             borderTop: '1px solid #1e293b',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
+            gap: isMobile ? '8px' : '12px',
             flexWrap: 'wrap',
           }}
         >

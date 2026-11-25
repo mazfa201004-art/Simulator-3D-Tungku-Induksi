@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { useViewportProfile } from './useViewportProfile';
 
 /**
  * AparInspectionModal: Pop-up kaca pembesar inspeksi Manometer Tekanan APAR (16.5 Bar Zona Hijau)
@@ -9,6 +10,7 @@ import { inductionAudio } from '../fx/InductionAudio';
  */
 export const AparInspectionModal: React.FC = () => {
   const isAparModalOpen = useSimStore((s) => s.isAparModalOpen);
+  const activeAparDockId = useSimStore((s) => s.activeAparDockId);
   const setAparModalOpen = useSimStore((s) => s.setAparModalOpen);
   const aparVerified = useSimStore((s) => s.aparVerified);
   const emergencyVerified = useSimStore((s) => s.emergencyVerified);
@@ -17,6 +19,7 @@ export const AparInspectionModal: React.FC = () => {
   const verifyEstopAndApar = useSimStore((s) => s.verifyEstopAndApar);
   const isAparHeld = useSimStore((s) => s.isAparHeld);
   const setIsAparHeld = useSimStore((s) => s.setIsAparHeld);
+  const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
 
   useEffect(() => {
     if (!isAparModalOpen) return;
@@ -46,7 +49,11 @@ export const AparInspectionModal: React.FC = () => {
   const handleToggleHoldApar = () => {
     inductionAudio.resume();
     inductionAudio.playClick();
-    setIsAparHeld(!isAparHeld, 'apar-dock-1');
+    if (isAparHeld) {
+      setIsAparHeld(false);
+    } else {
+      setIsAparHeld(true, activeAparDockId || 'apar-dock-1');
+    }
     setAparModalOpen(false);
   };
 
@@ -55,11 +62,15 @@ export const AparInspectionModal: React.FC = () => {
       onPointerDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
-        top: '76px',
-        right: '16px',
-        width: '410px',
-        maxWidth: 'calc(100vw - 32px)',
-        maxHeight: 'calc(100vh - 96px)',
+        top: isShortLandscape ? '44px' : isCompactPortrait ? '74px' : '76px',
+        right: isMobile ? '8px' : '16px',
+        width: isMobile ? 'min(320px, calc(100vw - 16px))' : '410px',
+        maxWidth: isMobile ? 'calc(100vw - 16px)' : 'calc(100vw - 32px)',
+        maxHeight: isShortLandscape
+          ? 'calc(100dvh - 96px)'
+          : isCompactPortrait
+            ? 'min(92dvh, calc(100dvh - 138px))'
+            : 'calc(100dvh - 96px)',
         zIndex: 9998,
         pointerEvents: 'auto',
         display: 'flex',
@@ -256,19 +267,19 @@ export const AparInspectionModal: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '6px' : '8px' }}>
           <button
             onClick={handleVerifyReady}
             style={{
-              minHeight: '44px',
-              padding: '10px 14px',
+              minHeight: isMobile ? '38px' : '44px',
+              padding: isMobile ? '8px 10px' : '10px 14px',
               borderRadius: '8px',
               background: isBothVerified
                 ? 'rgba(22, 163, 74, 0.28)'
                 : 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
               border: `1.5px solid ${isBothVerified ? '#4ade80' : '#86efac'}`,
               color: '#ffffff',
-              fontSize: '12px',
+              fontSize: isMobile ? '11px' : '12px',
               fontWeight: 800,
               cursor: 'pointer',
               display: 'flex',
@@ -288,13 +299,13 @@ export const AparInspectionModal: React.FC = () => {
           <button
             onClick={handleToggleHoldApar}
             style={{
-              minHeight: '40px',
-              padding: '8px 14px',
+              minHeight: isMobile ? '36px' : '40px',
+              padding: isMobile ? '6px 10px' : '8px 14px',
               borderRadius: '8px',
               background: 'rgba(30, 41, 59, 0.9)',
               border: '1px solid #475569',
               color: '#e2e8f0',
-              fontSize: '11.5px',
+              fontSize: isMobile ? '11px' : '11.5px',
               fontWeight: 700,
               cursor: 'pointer',
             }}
