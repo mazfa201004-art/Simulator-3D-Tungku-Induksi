@@ -43,12 +43,12 @@ export const MetalSolid: React.FC<MetalSolidProps> = ({ position = [0, 0, 0] }) 
     if (stage2Ref.current) stage2Ref.current.visible = activeStage >= 2;
     if (stage3Ref.current) stage3Ref.current.visible = activeStage >= 3;
 
-    // Chunks shrink and settle downward as they melt
-    const shrinkScale = Math.max(0.01, 1.0 - melt * 0.9);
-    const sinkY = -melt * 0.18;
+    // Chunks shrink and settle downward into the rising 250 kg molten bath as they melt
+    const shrinkScale = Math.max(0.01, 1.0 - melt * 0.88);
+    const sinkY = -melt * 0.14;
 
-    groupRef.current.scale.set(shrinkScale, shrinkScale, shrinkScale);
-    groupRef.current.position.y = position[1] + sinkY;
+    groupRef.current.scale.set(shrinkScale * 1.18, shrinkScale * 1.38, shrinkScale * 1.18);
+    groupRef.current.position.y = position[1] + 0.04 + sinkY;
 
     // Blackbody incandescence glow color
     if (materialRef.current) {

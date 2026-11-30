@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
@@ -37,8 +38,43 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
   const setActiveHoverObject = useSimStore((s) => s.setActiveHoverObject);
   const isShovelFilled = useSimStore((s) => s.isShovelFilled);
   const coagulantDoseKg = useSimStore((s) => s.coagulantDoseKg);
+  const selectedObjectGuide = useSimStore((s) => s.selectedObjectGuide);
 
   const [hoveredObject, setHoveredObject] = useState<string | null>(null);
+
+  const hook1Ref = useRef<THREE.Group>(null);
+  const hook2Ref = useRef<THREE.Group>(null);
+  const hook3Ref = useRef<THREE.Group>(null);
+  const projVec = useMemo(() => new THREE.Vector3(), []);
+  const lastAnchorRef = useRef<{ x: number; y: number; visible: boolean }>({
+    x: -999,
+    y: -999,
+    visible: false,
+  });
+
+  useFrame((rootState) => {
+    const { selectedObjectGuide: activeGuide, setObjectGuideAnchor } = useSimStore.getState();
+    const targetRef =
+      activeGuide === 'hook-pyrometer'
+        ? hook1Ref.current
+        : activeGuide === 'hook-shovel'
+        ? hook2Ref.current
+        : activeGuide === 'hook-skimmer'
+        ? hook3Ref.current
+        : null;
+    if (!targetRef) return;
+
+    targetRef.getWorldPosition(projVec);
+    projVec.project(rootState.camera);
+    const isVisible = projVec.z >= -1 && projVec.z <= 1;
+    const sx = Math.round(((projVec.x + 1) * 0.5) * rootState.size.width);
+    const sy = Math.round(((-projVec.y + 1) * 0.5) * rootState.size.height);
+    const prev = lastAnchorRef.current;
+    if (prev.visible !== isVisible || Math.abs(prev.x - sx) > 2 || Math.abs(prev.y - sy) > 2) {
+      lastAnchorRef.current = { x: sx, y: sy, visible: isVisible };
+      setObjectGuideAnchor({ x: sx, y: sy, visible: isVisible });
+    }
+  });
 
   // Stand dimensions
   const standWidth = 1.15;
@@ -270,16 +306,24 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
       {/* 3. HOOK 1: GANTUNGAN TERMOMETER CELUP CYY-W330B (KIRI, x = -0.32)     */}
       {/* ===================================================================== */}
       <group
+        ref={hook1Ref}
         position={[-0.32, hookY, 0.015]}
         onClick={(e) => {
           e.stopPropagation();
           inductionAudio.resume();
           inductionAudio.playClick();
-          if (heldTool === 'lance' || isLanceHeld) {
-            // Hang lance back on Hook 1
+          const st = useSimStore.getState();
+          if (st.heldTool === 'lance' || st.isLanceHeld) {
+            // 1-tap manual hang back onto Hook 1
+            st.clearObjectGuide();
             returnLanceToRack();
           } else {
-            // Pick up lance from Hook 1
+            // 2-tap guide on pickup: 1st tap shows Cara & Ketentuan, 2nd tap picks up lance
+            if (st.selectedObjectGuide !== 'hook-pyrometer') {
+              st.selectObjectGuide('hook-pyrometer');
+              return;
+            }
+            st.clearObjectGuide();
             setHeldTool('lance');
           }
         }}
@@ -288,8 +332,10 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
           setHoveredObject('hook-lance');
           setActiveHoverObject(
             heldTool === 'lance' || isLanceHeld
-              ? 'Hook Termometer (Klik untuk Gantungkan Kembali ke Stand)'
-              : 'Termometer Celup CYY-W330B (Klik untuk Ambil dari Stand)'
+              ? 'Hook 1 Termometer (Klik untuk Gantungkan Kembali ke Stand)'
+              : selectedObjectGuide === 'hook-pyrometer'
+              ? 'Termometer Celup CYY-W330B (Klik Sekali Lagi untuk Ambil ke Tangan)'
+              : 'Termometer Celup CYY-W330B (Klik untuk Lihat Cara & Ketentuan Pakai)'
           );
           document.body.style.cursor = 'pointer';
         }}
@@ -375,9 +421,9 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
           </mesh>
         )}
 
-        {/* Generous Invisible Hit Collider for Hook 1 slot (pick up or hang back reliably) */}
-        <mesh name="INT_Hook1_BayCollider" position={[0, -0.14, 0.06]}>
-          <boxGeometry args={[0.38, 0.62, 0.28]} />
+        {/* Generous Invisible Hit Collider for Hook 1 slot (trimmed X to 0.28 so it never overlaps Hook 2) */}
+        <mesh name="INT_Hook1_BayCollider" position={[0, -0.32, 0.06]}>
+          <boxGeometry args={[0.28, 0.92, 0.26]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       </group>
@@ -386,16 +432,24 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
       {/* 4. HOOK 2: GANTUNGAN SKOP KOAGULAN (TENGAH, x = 0.0)                  */}
       {/* ===================================================================== */}
       <group
+        ref={hook2Ref}
         position={[0.0, hookY, 0.015]}
         onClick={(e) => {
           e.stopPropagation();
           inductionAudio.resume();
           inductionAudio.playClick();
-          if (heldTool === 'shovel') {
-            // Hang shovel back on Hook 2
+          const st = useSimStore.getState();
+          if (st.heldTool === 'shovel') {
+            // 1-tap manual hang shovel back onto Hook 2
+            st.clearObjectGuide();
             setHeldTool('none');
           } else {
-            // Pick up shovel from Hook 2
+            // 2-tap guide on pickup: 1st tap shows Cara & Ketentuan, 2nd tap equips shovel
+            if (st.selectedObjectGuide !== 'hook-shovel') {
+              st.selectObjectGuide('hook-shovel');
+              return;
+            }
+            st.clearObjectGuide();
             setHeldTool('shovel');
           }
         }}
@@ -404,8 +458,10 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
           setHoveredObject('hook-shovel');
           setActiveHoverObject(
             heldTool === 'shovel'
-              ? 'Hook Skop (Klik untuk Gantungkan Kembali ke Stand)'
-              : 'Skop Koagulan (Klik untuk Ambil dari Stand)'
+              ? 'Hook 2 Skop Koagulan (Klik untuk Gantungkan Kembali ke Stand)'
+              : selectedObjectGuide === 'hook-shovel'
+              ? 'Skop Koagulan Drosan (Klik Sekali Lagi untuk Ambil dari Stand)'
+              : 'Skop Koagulan Drosan (Klik untuk Lihat Cara & Ketentuan Pakai)'
           );
           document.body.style.cursor = 'pointer';
         }}
@@ -587,29 +643,56 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
         </Text>
         <Text
           position={[0, -0.075, 0.01]}
-          fontSize={0.015}
+          fontSize={heldTool === 'shovel' ? 0.019 : 0.015}
           color={heldTool === 'shovel' ? '#facc15' : '#4ade80'}
           anchorX="center"
           fontWeight="bold"
         >
-          {heldTool === 'shovel' ? '[KLIK GANTUNG]' : '[TERPASANG]'}
+          {heldTool === 'shovel' ? '[KLIK HOOK 2 GANTUNG]' : '[TERPASANG]'}
         </Text>
+
+        {/* Visual Drop-Zone Highlight Ring when holding shovel */}
+        {heldTool === 'shovel' && (
+          <mesh position={[0, -0.14, 0.012]}>
+            <ringGeometry args={[0.11, 0.128, 28]} />
+            <meshBasicMaterial
+              color={hoveredObject === 'hook-shovel' ? '#fb923c' : '#facc15'}
+              transparent
+              opacity={hoveredObject === 'hook-shovel' ? 0.95 : 0.65}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        )}
+
+        {/* Generous Invisible Hit Collider covering Hook 2, wooden shaft, and shovel scoop */}
+        <mesh name="INT_Hook2_BayCollider" position={[0, -0.46, 0.06]}>
+          <boxGeometry args={[0.28, 1.16, 0.26]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
       </group>
 
       {/* ===================================================================== */}
       {/* 5. HOOK 3: GANTUNGAN SEROKAN TERAK (KANAN, x = +0.32)                 */}
       {/* ===================================================================== */}
       <group
+        ref={hook3Ref}
         position={[0.32, hookY, 0.015]}
         onClick={(e) => {
           e.stopPropagation();
           inductionAudio.resume();
           inductionAudio.playClick();
-          if (heldTool === 'skimmer') {
-            // Hang skimmer back on Hook 3
+          const st = useSimStore.getState();
+          if (st.heldTool === 'skimmer') {
+            // 1-tap manual hang skimmer back onto Hook 3
+            st.clearObjectGuide();
             setHeldTool('none');
           } else {
-            // Pick up skimmer from Hook 3
+            // 2-tap guide on pickup: 1st tap shows Cara & Ketentuan, 2nd tap equips skimmer
+            if (st.selectedObjectGuide !== 'hook-skimmer') {
+              st.selectObjectGuide('hook-skimmer');
+              return;
+            }
+            st.clearObjectGuide();
             setHeldTool('skimmer');
           }
         }}
@@ -618,8 +701,10 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
           setHoveredObject('hook-skimmer');
           setActiveHoverObject(
             heldTool === 'skimmer'
-              ? 'Hook Serokan (Klik untuk Gantungkan Kembali ke Stand)'
-              : 'Serokan Terak Logam (Klik untuk Ambil dari Stand)'
+              ? 'Hook 3 Serokan Terak (Klik untuk Gantungkan Kembali ke Stand)'
+              : selectedObjectGuide === 'hook-skimmer'
+              ? 'Serokan Terak Logam (Klik Sekali Lagi untuk Ambil dari Stand)'
+              : 'Serokan Terak Logam (Klik untuk Lihat Cara & Ketentuan Pakai)'
           );
           document.body.style.cursor = 'pointer';
         }}
@@ -711,13 +796,32 @@ export const ToolWorkbenchStation: React.FC<ToolWorkbenchStationProps> = ({
         </Text>
         <Text
           position={[0, -0.075, 0.01]}
-          fontSize={0.015}
+          fontSize={heldTool === 'skimmer' ? 0.019 : 0.015}
           color={heldTool === 'skimmer' ? '#facc15' : '#4ade80'}
           anchorX="center"
           fontWeight="bold"
         >
-          {heldTool === 'skimmer' ? '[KLIK GANTUNG]' : '[TERPASANG]'}
+          {heldTool === 'skimmer' ? '[KLIK HOOK 3 GANTUNG]' : '[TERPASANG]'}
         </Text>
+
+        {/* Visual Drop-Zone Highlight Ring when holding skimmer */}
+        {heldTool === 'skimmer' && (
+          <mesh position={[0, -0.14, 0.012]}>
+            <ringGeometry args={[0.11, 0.128, 28]} />
+            <meshBasicMaterial
+              color={hoveredObject === 'hook-skimmer' ? '#34d399' : '#facc15'}
+              transparent
+              opacity={hoveredObject === 'hook-skimmer' ? 0.95 : 0.65}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        )}
+
+        {/* Generous Invisible Hit Collider covering Hook 3, steel shaft, and skimmer blade */}
+        <mesh name="INT_Hook3_BayCollider" position={[0, -0.52, 0.06]}>
+          <boxGeometry args={[0.28, 1.28, 0.26]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
       </group>
     </group>
   );

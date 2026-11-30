@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
 
@@ -18,26 +20,67 @@ export const CraneRemoteStation: React.FC<CraneRemoteStationProps> = ({
 }) => {
   const isCraneRemoteHeld = useSimStore((s) => s.isCraneRemoteHeld);
   const setIsCraneRemoteHeld = useSimStore((s) => s.setIsCraneRemoteHeld);
+  const selectedObjectGuide = useSimStore((s) => s.selectedObjectGuide);
   const setActiveHoverObject = useSimStore((s) => s.setActiveHoverObject);
 
   const [hovered, setHovered] = useState(false);
+  const groupRef = useRef<THREE.Group>(null);
+  const projVec = useMemo(() => new THREE.Vector3(), []);
+  const lastAnchorRef = useRef<{ x: number; y: number; visible: boolean }>({
+    x: -999,
+    y: -999,
+    visible: false,
+  });
+
+  useFrame((rootState) => {
+    const { selectedObjectGuide: activeGuide, setObjectGuideAnchor } = useSimStore.getState();
+    if (activeGuide !== 'crane-remote-holster' || !groupRef.current) return;
+    groupRef.current.getWorldPosition(projVec);
+    projVec.project(rootState.camera);
+    const isVisible = projVec.z >= -1 && projVec.z <= 1;
+    const sx = Math.round(((projVec.x + 1) * 0.5) * rootState.size.width);
+    const sy = Math.round(((-projVec.y + 1) * 0.5) * rootState.size.height);
+    const prev = lastAnchorRef.current;
+    if (prev.visible !== isVisible || Math.abs(prev.x - sx) > 2 || Math.abs(prev.y - sy) > 2) {
+      lastAnchorRef.current = { x: sx, y: sy, visible: isVisible };
+      setObjectGuideAnchor({ x: sx, y: sy, visible: isVisible });
+    }
+  });
 
   const handleClick = (e: any) => {
     e.stopPropagation();
     inductionAudio.resume();
     inductionAudio.playClick();
-    setIsCraneRemoteHeld(!isCraneRemoteHeld);
+    const st = useSimStore.getState();
+    if (st.isCraneRemoteHeld) {
+      st.clearObjectGuide();
+      setIsCraneRemoteHeld(false);
+      return;
+    }
+    if (st.selectedObjectGuide !== 'crane-remote-holster') {
+      st.selectObjectGuide('crane-remote-holster');
+      return;
+    }
+    st.clearObjectGuide();
+    setIsCraneRemoteHeld(true);
   };
 
   return (
     <group
+      ref={groupRef}
       position={position}
       rotation={rotation}
       onClick={handleClick}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
-        setActiveHoverObject(isCraneRemoteHeld ? 'Holster Remote Crane (Klik Kembalikan)' : 'Remote Crane Radio (Klik Ambil)');
+        setActiveHoverObject(
+          isCraneRemoteHeld
+            ? 'Holster Remote Crane (Klik Kembalikan)'
+            : selectedObjectGuide === 'crane-remote-holster'
+            ? 'Remote Crane Radio F24-6D (Klik Sekali Lagi untuk Ambil)'
+            : 'Remote Crane Radio F24-6D (Klik untuk Cara & Ketentuan Pakai)'
+        );
         document.body.style.cursor = 'pointer';
       }}
       onPointerOut={() => {

@@ -90,7 +90,7 @@ export const HeldFireExtinguisherHUD: React.FC = () => {
       onPointerDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
-        bottom: isMobile ? (isShortLandscape ? '64px' : '74px') : '24px',
+        bottom: isMobile ? 'calc(14px + env(safe-area-inset-bottom, 0px))' : '24px',
         left: isMobile ? 'auto' : '50%',
         right: isMobile ? '8px' : 'auto',
         transform: isMobile ? 'none' : 'translateX(-50%)',

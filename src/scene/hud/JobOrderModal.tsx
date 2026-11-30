@@ -3,6 +3,7 @@ import { useSimStore } from '../../store/useSimStore';
 import { useViewportProfile } from './useViewportProfile';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
 import { inductionAudio } from '../fx/InductionAudio';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 export const JobOrderModal: React.FC = () => {
   const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
@@ -39,9 +40,9 @@ export const JobOrderModal: React.FC = () => {
         right: isMobile ? '8px' : '16px',
         width: isMobile ? 'min(320px, calc(100vw - 16px))' : 'min(410px, calc(100vw - 24px))',
         maxHeight: isShortLandscape
-          ? 'calc(100dvh - 96px)'
+          ? 'calc(100dvh - 54px)'
           : isCompactPortrait
-            ? 'min(92dvh, calc(100dvh - 138px))'
+            ? 'min(92dvh, calc(100dvh - 88px))'
             : 'calc(100dvh - 82px)',
         zIndex: 10005,
         display: 'flex',
@@ -196,6 +197,8 @@ export const JobOrderModal: React.FC = () => {
               </button>
             </div>
           </div>
+
+          <SopProvisionBanner stepNumber={2} theme="paper" defaultOpen={true} />
 
           {/* Order Specifications Box on Paper */}
           <div

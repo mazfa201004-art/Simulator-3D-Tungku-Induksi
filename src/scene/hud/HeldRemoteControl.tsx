@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
 import { useViewportProfile } from './useViewportProfile';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 /**
  * HeldRemoteControl: Authentic Industrial COB-61 Remote Pendant held by the operator.
@@ -31,7 +32,7 @@ export const HeldRemoteControl: React.FC = () => {
   const [hoverPour, setHoverPour] = useState(false);
   const [hoverReturn, setHoverReturn] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const { isMobile, isShortLandscape } = useViewportProfile();
+  const { isMobile } = useViewportProfile();
 
   useEffect(() => {
     if (!isTiltingForward && !isTiltingBackward) return;
@@ -61,7 +62,7 @@ export const HeldRemoteControl: React.FC = () => {
         style={{
           position: 'fixed',
           right: '10px',
-          bottom: isShortLandscape ? '64px' : '74px',
+          bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))',
           zIndex: 75,
           pointerEvents: 'auto',
           userSelect: 'none',
@@ -101,7 +102,7 @@ export const HeldRemoteControl: React.FC = () => {
     <div
       style={{
         position: 'fixed',
-        bottom: isMobile ? (isShortLandscape ? '64px' : '74px') : '24px',
+        bottom: isMobile ? 'calc(14px + env(safe-area-inset-bottom, 0px))' : '24px',
         left: 'auto',
         right: isMobile ? '10px' : '24px',
         zIndex: 75,
@@ -423,6 +424,9 @@ export const HeldRemoteControl: React.FC = () => {
         </div>
 
         {/* Holster / Put Down Button */}
+        <div style={{ width: '100%', marginTop: '4px' }}>
+          <SopProvisionBanner stepNumber={17} compact={true} defaultOpen={false} />
+        </div>
         <button
           onClick={() => {
             inductionAudio.resume();

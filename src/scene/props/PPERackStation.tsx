@@ -1,7 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useSimStore } from '../../store/useSimStore';
+import { ApdCategory, APD_GUIDES } from '../../sim/apdGuides';
 import { inductionAudio } from '../fx/InductionAudio';
 import { FireExtinguisher } from './FireExtinguisher';
 
@@ -10,25 +12,64 @@ interface PPERackStationProps {
   rotation?: [number, number, number];
 }
 
+const APD_SLOT_LOCAL_ANCHORS: Record<ApdCategory, Array<[number, number, number]>> = {
+  helmet: [
+    [-0.42, 1.82, 0.08],
+    [-0.08, 1.82, 0.08],
+  ],
+  mask: [[0.36, 1.84, 0.08]],
+  apron: [
+    [-0.38, 1.24, 0.02],
+    [0.04, 1.24, 0.02],
+    [0.42, 1.24, 0.02],
+  ],
+  gloves: [
+    [-0.36, 0.80, 0.08],
+    [0.04, 0.80, 0.08],
+    [0.40, 0.80, 0.08],
+  ],
+  boots: [
+    [-0.38, 0.39, 0.06],
+    [0.02, 0.39, 0.06],
+    [0.40, 0.39, 0.06],
+  ],
+};
+
+const RACK_LOCAL_CENTER = new THREE.Vector3(0, 1.15, 0);
+const MAX_PREVIEW_DISTANCE_METERS = 4.8;
+
 /**
  * PPERackStation: Authentic Foundry PPE Corner Station (Pojok APD & APAR Bengkel).
  * - Placed directly in the actual corner of the workshop walls (Back Wall Z=-12m & Left Wall X=-12m).
  * - Back of the steel rack sits 100% flush against the Back Wall.
  * - APAR (apar-dock-1) mounts 100% flush against the adjacent Left Wall in the corner (zero floating).
- * - Features independent individual slots for all foundry K3 equipment:
- *   1. Helm Proyek Kuning (2 slot: Slot 0 Kiri, Slot 1 Tengah)
- *   2. Masker Respirator Cartridge Abu-Abu & Kacamata Safety (mask)
- *   3. Baju Coverall / Wearpack Putih Bertudung (3 slot: Slot 0 Kiri, Slot 1 Tengah, Slot 2 Kanan)
- *   4. Sarung Tangan Kerja Rajut Abu-Abu Gelap (3 slot: Slot 0 Kiri, Slot 1 Tengah, Slot 2 Kanan)
- *   5. Sepatu Boot Safety Kuning Tinggi Bersol Hitam (3 slot: Slot 0 Kiri, Slot 1 Tengah, Slot 2 Kanan)
+ * - Features independent individual slots aligned with GBPM Bagian 3 & Storyboard Scene 1.1:
+ *   1. Helm Keselamatan & Pelindung Wajah Polikarbonat (2 slot: Slot 0 Kiri, Slot 1 Tengah)
+ *   2. Masker Respirator Filter Ganda & Kacamata Keselamatan (mask)
+ *   3. Pakaian Kerja Tahan Panas & Apron Kulit Aluminized (3 slot: Slot 0 Kiri, Slot 1 Tengah, Slot 2 Kanan)
+ *   4. Sarung Tangan Kerja Tahan Panas Tinggi (3 slot: Slot 0 Kiri, Slot 1 Tengah, Slot 2 Kanan)
+ *   5. Sepatu Boot Keselamatan Pengecoran & Pelindung Betis (3 slot: Slot 0 Kiri, Slot 1 Tengah, Slot 2 Kanan)
  */
 export const PPERackStation: React.FC<PPERackStationProps> = ({
   position = [-10.9, 0, -11.78],
   rotation = [0, 0, 0],
 }) => {
+  const { camera, size } = useThree();
+  const rackGroupRef = useRef<THREE.Group>(null);
+  const anchorWorldVecRef = useRef(new THREE.Vector3());
+  const anchorProjVecRef = useRef(new THREE.Vector3());
+  const rackCenterWorldRef = useRef(new THREE.Vector3());
+  const cameraForwardRef = useRef(new THREE.Vector3());
+  const toAnchorRef = useRef(new THREE.Vector3());
+  const lastSyncedAnchorRef = useRef<{ x: number; y: number; visible: boolean } | null>(null);
+
   const setActiveHoverObject = useSimStore((s) => s.setActiveHoverObject);
   const apdItems = useSimStore((s) => s.apdItems);
   const equippedApdSlots = useSimStore((s) => s.equippedApdSlots);
+  const selectedApdPreview = useSimStore((s) => s.selectedApdPreview);
+  const selectApdPreview = useSimStore((s) => s.selectApdPreview);
+  const clearApdPreview = useSimStore((s) => s.clearApdPreview);
+  const setApdPreviewAnchor = useSimStore((s) => s.setApdPreviewAnchor);
   const interactApdSlot = useSimStore((s) => s.interactApdSlot);
   const isJobOrderModalOpen = useSimStore((s) => s.isJobOrderModalOpen);
   const setJobOrderModalOpen = useSimStore((s) => s.setJobOrderModalOpen);
@@ -45,7 +86,67 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
 
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
-  const toastTimeoutRef = useRef<any>(null);
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const computeSlotScreenAnchor = useCallback(
+    (category: ApdCategory, slotIndex: number): { x: number; y: number; visible: boolean } | null => {
+      const rack = rackGroupRef.current;
+      if (!rack) return null;
+      const localCoords = APD_SLOT_LOCAL_ANCHORS[category]?.[slotIndex] || APD_SLOT_LOCAL_ANCHORS[category][0];
+      anchorWorldVecRef.current.set(localCoords[0], localCoords[1], localCoords[2]);
+      rack.localToWorld(anchorWorldVecRef.current);
+
+      cameraForwardRef.current.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      toAnchorRef.current.subVectors(anchorWorldVecRef.current, camera.position);
+      const inFront = toAnchorRef.current.dot(cameraForwardRef.current) > 0.1;
+
+      anchorProjVecRef.current.copy(anchorWorldVecRef.current).project(camera);
+      const x = (anchorProjVecRef.current.x * 0.5 + 0.5) * size.width;
+      const y = (-anchorProjVecRef.current.y * 0.5 + 0.5) * size.height;
+      const visible =
+        inFront &&
+        anchorProjVecRef.current.z >= -1 &&
+        anchorProjVecRef.current.z <= 1 &&
+        x >= -40 &&
+        x <= size.width + 40 &&
+        y >= -40 &&
+        y <= size.height + 40;
+
+      return { x, y, visible };
+    },
+    [camera, size]
+  );
+
+  useFrame(() => {
+    const preview = useSimStore.getState().selectedApdPreview;
+    const rack = rackGroupRef.current;
+    if (!preview || !rack) {
+      lastSyncedAnchorRef.current = null;
+      return;
+    }
+
+    rackCenterWorldRef.current.copy(RACK_LOCAL_CENTER);
+    rack.localToWorld(rackCenterWorldRef.current);
+    if (camera.position.distanceTo(rackCenterWorldRef.current) > MAX_PREVIEW_DISTANCE_METERS) {
+      clearApdPreview();
+      lastSyncedAnchorRef.current = null;
+      return;
+    }
+
+    const nextAnchor = computeSlotScreenAnchor(preview.category, preview.slotIndex);
+    if (!nextAnchor) return;
+
+    const prev = lastSyncedAnchorRef.current;
+    if (
+      !prev ||
+      prev.visible !== nextAnchor.visible ||
+      Math.abs(prev.x - nextAnchor.x) >= 1.5 ||
+      Math.abs(prev.y - nextAnchor.y) >= 1.5
+    ) {
+      lastSyncedAnchorRef.current = nextAnchor;
+      setApdPreviewAnchor(nextAnchor);
+    }
+  });
 
   const showToast = (msg: string) => {
     setFeedbackToast(msg);
@@ -66,13 +167,48 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
 
   const handleSlotClick = (
     e: any,
-    category: 'helmet' | 'mask' | 'apron' | 'gloves' | 'boots',
+    category: ApdCategory,
     slotIndex: number
   ) => {
+    // Abaikan geseran kamera (swipe-to-look) pada layar sentuh agar tidak memicu tap APD secara tidak sengaja
+    if (typeof e.delta === 'number' && e.delta > 8) return;
     e.stopPropagation();
     inductionAudio.resume();
     inductionAudio.playClick();
+
+    const isSlotEquipped =
+      category === 'mask' ? equippedApdSlots.mask : equippedApdSlots[category] === slotIndex;
+    const isSlotLocked =
+      category !== 'mask' && equippedApdSlots[category] !== null && equippedApdSlots[category] !== slotIndex;
+
+    if (isSlotEquipped || isSlotLocked) {
+      const result = interactApdSlot(category, slotIndex);
+      if (result.message) {
+        showToast(result.message);
+        setActiveHoverObject(result.message);
+      }
+      return;
+    }
+
+    const isAlreadyPreviewed =
+      selectedApdPreview?.category === category && selectedApdPreview?.slotIndex === slotIndex;
+
+    if (!isAlreadyPreviewed) {
+      setFeedbackToast(null);
+      inductionAudio.vibrate(15);
+      selectApdPreview(category, slotIndex);
+      const initialAnchor = computeSlotScreenAnchor(category, slotIndex);
+      if (initialAnchor) {
+        lastSyncedAnchorRef.current = initialAnchor;
+        setApdPreviewAnchor(initialAnchor);
+      }
+      setActiveHoverObject(`${APD_GUIDES[category].shortLabel} (Ketuk/Klik Sekali Lagi untuk Memakai)`);
+      return;
+    }
+
     const result = interactApdSlot(category, slotIndex);
+    inductionAudio.playSuccess();
+    inductionAudio.vibrate(35);
     if (result.message) {
       showToast(result.message);
       setActiveHoverObject(result.message);
@@ -80,14 +216,20 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
   };
 
   const getSlotHoverText = (
-    category: 'helmet' | 'mask' | 'apron' | 'gloves' | 'boots',
+    category: ApdCategory,
     slotIndex: number,
     slotName: string
   ) => {
+    const isPreviewingThis =
+      selectedApdPreview?.category === category && selectedApdPreview?.slotIndex === slotIndex;
+
     if (category === 'mask') {
-      return equippedApdSlots.mask
-        ? 'Dudukan Masker & Kacamata (Klik untuk Menyimpan Kembali)'
-        : 'Masker Respirator Cartridge & Kacamata Safety (Klik untuk Memakai)';
+      if (equippedApdSlots.mask) {
+        return `Dudukan ${slotName} (Klik untuk Menyimpan Kembali)`;
+      }
+      return isPreviewingThis
+        ? `${slotName} (Ketuk/Klik Sekali Lagi untuk Memakai)`
+        : `${slotName} (Ketuk/Klik 1x untuk Cara & Ketentuan Pakai)`;
     }
 
     const currentSlot = equippedApdSlots[category];
@@ -95,7 +237,9 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
       return `Dudukan Kosong ${slotName} (Klik untuk Menyimpan Kembali)`;
     }
     if (currentSlot === null) {
-      return `${slotName} (Klik untuk Memakai)`;
+      return isPreviewingThis
+        ? `${slotName} (Ketuk/Klik Sekali Lagi untuk Memakai)`
+        : `${slotName} (Ketuk/Klik 1x untuk Cara & Ketentuan Pakai)`;
     }
     return `${slotName} (Terkunci: Anda sedang memakai APD ini dari slot lain)`;
   };
@@ -122,7 +266,7 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
   const shelfMat = { color: '#1e293b', roughness: 0.65, metalness: 0.6 };
 
   return (
-    <group position={position} rotation={rotation} name="Prop_PPERackStation_WorkshopCorner">
+    <group ref={rackGroupRef} position={position} rotation={rotation} name="Prop_PPERackStation_WorkshopCorner">
       {/* ========================================================================= */}
       {/* 1. WORKSHOP CORNER FLOOR DEMARCATION PAD & OVERHEAD LUMINAIRE             */}
       {/* ========================================================================= */}
@@ -594,328 +738,376 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
           </Text>
         </group>
 
-        {/* --------------------------------------------------------------------- */}
-        {/* TIER 1 (TOP SHELF): HELM PROYEK KUNING & MASKER RESPIRATOR + KACAMATA */}
-        {/* --------------------------------------------------------------------- */}
+        {/* Top shelf: polycarbonate visor helmets and dual-filter respirator with goggles */}
         <mesh position={[0, 1.70, -0.02]}>
           <boxGeometry args={[1.40, 0.03, 0.36]} />
           <meshStandardMaterial {...shelfMat} />
         </mesh>
 
-        {/* ITEM 1: HELM PROYEK SAFETY KUNING - SLOT 0 KIRI (Interactive) */}
-        <group
-          position={[-0.42, 1.73, 0.0]}
-          onClick={(e) => handleSlotClick(e, 'helmet', 0)}
-          onPointerOver={(e) =>
-            setHover(e, getSlotHoverText('helmet', 0, 'Helm Proyek Safety Kuning #1 (Kiri)'))
-          }
-          onPointerOut={clearHover}
-        >
-          {equippedApdSlots.helmet !== 0 ? (
-            <group>
-              {/* Yellow Hard Hat Dome */}
-              <mesh position={[0, 0.02, 0]}>
-                <sphereGeometry
-                  args={[0.115, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52]}
-                />
-                <meshStandardMaterial
-                  color={hoveredItem?.includes('Helm Proyek Safety Kuning #1') ? '#fde047' : '#eab308'}
-                  roughness={0.25}
-                  metalness={0.1}
-                />
-              </mesh>
-              {/* Raised Top Crown Reinforcement Ridge */}
-              <mesh position={[0, 0.125, 0]}>
-                <boxGeometry args={[0.03, 0.022, 0.19]} />
-                <meshStandardMaterial color="#ca8a04" roughness={0.3} />
-              </mesh>
-              {/* Front Hard Hat Visor Brim */}
-              <mesh position={[0, 0.022, 0.095]} rotation={[0.15, 0, 0]}>
-                <boxGeometry args={[0.18, 0.01, 0.065]} />
-                <meshStandardMaterial color="#eab308" roughness={0.25} />
-              </mesh>
-              {/* Dark Chin Strap */}
-              <mesh position={[0, 0.01, 0.01]} rotation={[0, 0, 0]}>
-                <torusGeometry args={[0.085, 0.006, 6, 14, Math.PI]} />
-                <meshStandardMaterial color="#0f172a" roughness={0.8} />
-              </mesh>
-            </group>
-          ) : (
-            <group position={[0, 0.005, 0]}>
-              <mesh rotation={[-Math.PI / 2, 0, 0]}>
-                <ringGeometry args={[0.07, 0.095, 18]} />
-                <meshBasicMaterial color="#10b981" side={THREE.DoubleSide} />
-              </mesh>
-            </group>
-          )}
-        </group>
+        {[
+          { slotIdx: 0, x: -0.42, label: 'Kiri' },
+          { slotIdx: 1, x: -0.08, label: 'Tengah' },
+        ].map(({ slotIdx, x, label }) => {
+          const slotName = `Helm & Visor Polikarbonat #${slotIdx + 1} (${label})`;
+          const isSelected =
+            selectedApdPreview?.category === 'helmet' && selectedApdPreview?.slotIndex === slotIdx;
+          const isHighlighted = isSelected || hoveredItem?.includes(`#${slotIdx + 1}`);
+          const domeColor = isSelected ? '#fef08a' : isHighlighted ? '#fde047' : '#eab308';
 
-        {/* ITEM 1B: HELM PROYEK SAFETY KUNING - SLOT 1 TENGAH (Interactive) */}
-        <group
-          position={[-0.08, 1.73, 0.0]}
-          onClick={(e) => handleSlotClick(e, 'helmet', 1)}
-          onPointerOver={(e) =>
-            setHover(e, getSlotHoverText('helmet', 1, 'Helm Proyek Safety Kuning #2 (Tengah)'))
-          }
-          onPointerOut={clearHover}
-        >
-          {equippedApdSlots.helmet !== 1 ? (
-            <group>
-              <mesh position={[0, 0.02, 0]}>
-                <sphereGeometry args={[0.11, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
-                <meshStandardMaterial
-                  color={hoveredItem?.includes('Helm Proyek Safety Kuning #2') ? '#fde047' : '#eab308'}
-                  roughness={0.28}
-                />
-              </mesh>
-              <mesh position={[0, 0.12, 0]}>
-                <boxGeometry args={[0.028, 0.02, 0.18]} />
-                <meshStandardMaterial color="#ca8a04" roughness={0.3} />
-              </mesh>
-              <mesh position={[0, 0.02, 0.09]} rotation={[0.15, 0, 0]}>
-                <boxGeometry args={[0.17, 0.01, 0.06]} />
-                <meshStandardMaterial
-                  color={hoveredItem?.includes('Helm Proyek Safety Kuning #2') ? '#fde047' : '#eab308'}
-                  roughness={0.28}
-                />
-              </mesh>
+          return (
+            <group
+              key={`helmet-slot-${slotIdx}`}
+              position={[x, 1.73, 0.0]}
+              onClick={(e) => handleSlotClick(e, 'helmet', slotIdx)}
+              onPointerOver={(e) => setHover(e, getSlotHoverText('helmet', slotIdx, slotName))}
+              onPointerOut={clearHover}
+            >
+              {equippedApdSlots.helmet !== slotIdx ? (
+                <group>
+                  {isSelected && (
+                    <mesh position={[0, -0.008, 0.01]} rotation={[-Math.PI / 2, 0, 0]}>
+                      <ringGeometry args={[0.115, 0.142, 24]} />
+                      <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
+                    </mesh>
+                  )}
+                  {/* Yellow Hard Hat Dome */}
+                  <mesh position={[0, 0.02, 0]}>
+                    <sphereGeometry args={[0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+                    <meshStandardMaterial color={domeColor} roughness={0.25} metalness={0.1} />
+                  </mesh>
+                  {/* Raised Top Crown Reinforcement Ridge */}
+                  <mesh position={[0, 0.123, 0]}>
+                    <boxGeometry args={[0.03, 0.02, 0.185]} />
+                    <meshStandardMaterial color="#ca8a04" roughness={0.3} />
+                  </mesh>
+                  {/* Front Hard Hat Visor Brim */}
+                  <mesh position={[0, 0.022, 0.095]} rotation={[0.15, 0, 0]}>
+                    <boxGeometry args={[0.175, 0.01, 0.06]} />
+                    <meshStandardMaterial color={domeColor} roughness={0.25} />
+                  </mesh>
+                  {/* Rear Ratchet Headband Adjustment Knob */}
+                  <mesh position={[0, 0.018, -0.108]} rotation={[Math.PI / 2, 0, 0]}>
+                    <cylinderGeometry args={[0.022, 0.022, 0.018, 12]} />
+                    <meshStandardMaterial color="#1e293b" roughness={0.5} />
+                  </mesh>
+                  {/* Dark Chin Strap */}
+                  <mesh position={[0, 0.008, 0.01]}>
+                    <torusGeometry args={[0.084, 0.006, 6, 14, Math.PI]} />
+                    <meshStandardMaterial color="#0f172a" roughness={0.8} />
+                  </mesh>
+                  {/* Heat-resistant clear polycarbonate face shield visor */}
+                  <mesh position={[0, 0.026, 0.122]}>
+                    <boxGeometry args={[0.185, 0.014, 0.012]} />
+                    <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.4} />
+                  </mesh>
+                  <mesh position={[0, -0.025, 0.038]}>
+                    <cylinderGeometry
+                      args={[0.112, 0.112, 0.095, 20, 1, true, -Math.PI * 0.34, Math.PI * 0.68]}
+                    />
+                    <meshStandardMaterial
+                      color="#e0f2fe"
+                      transparent
+                      opacity={0.58}
+                      roughness={0.12}
+                      metalness={0.25}
+                      side={THREE.DoubleSide}
+                    />
+                  </mesh>
+                </group>
+              ) : (
+                <group position={[0, 0.005, 0]}>
+                  <mesh rotation={[-Math.PI / 2, 0, 0]}>
+                    <ringGeometry args={[0.068, 0.095, 18]} />
+                    <meshBasicMaterial color="#10b981" side={THREE.DoubleSide} />
+                  </mesh>
+                </group>
+              )}
             </group>
-          ) : (
-            <group position={[0, 0.005, 0]}>
-              <mesh rotation={[-Math.PI / 2, 0, 0]}>
-                <ringGeometry args={[0.065, 0.09, 16]} />
-                <meshBasicMaterial color="#10b981" side={THREE.DoubleSide} />
+          );
+        })}
+
+        {/* ITEM 2: MASKER RESPIRATOR FILTER GANDA & KACAMATA KESELAMATAN (Interactive) */}
+        {(() => {
+          const isSelected =
+            selectedApdPreview?.category === 'mask' && selectedApdPreview?.slotIndex === 0;
+          const isHighlighted = isSelected || Boolean(hoveredItem?.includes('Respirator'));
+          const bodyColor = isSelected ? '#64748b' : isHighlighted ? '#475569' : '#334155';
+
+          return (
+            <group
+              position={[0.36, 1.80, 0.0]}
+              onClick={(e) => handleSlotClick(e, 'mask', 0)}
+              onPointerOver={(e) =>
+                setHover(e, getSlotHoverText('mask', 0, 'Respirator Filter Ganda & Safety Goggles'))
+              }
+              onPointerOut={clearHover}
+            >
+              {/* Small Stand Pedestal */}
+              <mesh position={[0, -0.05, -0.02]}>
+                <cylinderGeometry args={[0.02, 0.04, 0.06, 10]} />
+                <meshStandardMaterial color="#475569" metalness={0.6} />
               </mesh>
+
+              {!equippedApdSlots.mask ? (
+                <group>
+                  {isSelected && (
+                    <mesh position={[0, -0.088, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>
+                      <ringGeometry args={[0.085, 0.112, 24]} />
+                      <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
+                    </mesh>
+                  )}
+
+                  {/* Anti-Fog Safety Goggles (Top) */}
+                  <group position={[0, 0.062, 0.02]}>
+                    <mesh position={[0, 0.018, 0]}>
+                      <boxGeometry args={[0.155, 0.014, 0.026]} />
+                      <meshStandardMaterial color="#0f172a" roughness={0.5} />
+                    </mesh>
+                    <mesh position={[0, -0.004, 0.006]}>
+                      <boxGeometry args={[0.146, 0.044, 0.012]} />
+                      <meshStandardMaterial
+                        color="#e0f2fe"
+                        transparent
+                        opacity={0.68}
+                        roughness={0.12}
+                        metalness={0.3}
+                      />
+                    </mesh>
+                    <mesh position={[0, 0.005, -0.035]} rotation={[Math.PI / 2, 0, 0]}>
+                      <torusGeometry args={[0.068, 0.006, 6, 14]} />
+                      <meshStandardMaterial color="#1e293b" roughness={0.8} />
+                    </mesh>
+                  </group>
+
+                  {/* Half-Face Dual-Cartridge Respirator Mask (Bottom) */}
+                  <group position={[0, -0.015, 0.02]}>
+                    {/* Facepiece Molded Cup */}
+                    <mesh scale={[0.96, 1.05, 1.0]}>
+                      <sphereGeometry args={[0.056, 12, 10]} />
+                      <meshStandardMaterial color={bodyColor} roughness={0.6} />
+                    </mesh>
+                    {/* Center Exhalation Valve Cap */}
+                    <mesh position={[0, -0.008, 0.055]} rotation={[Math.PI / 2, 0, 0]}>
+                      <cylinderGeometry args={[0.02, 0.022, 0.016, 12]} />
+                      <meshStandardMaterial color="#475569" roughness={0.45} />
+                    </mesh>
+                    {/* Dual Side Filter Cartridges (Filter Ganda Kiri & Kanan) */}
+                    {[-1, 1].map((side) => (
+                      <group
+                        key={`cartridge-${side}`}
+                        position={[side * 0.054, -0.01, 0.032]}
+                        rotation={[0, side * 0.52, 0]}
+                      >
+                        <mesh rotation={[Math.PI / 2, 0, 0]}>
+                          <cylinderGeometry args={[0.032, 0.034, 0.028, 14]} />
+                          <meshStandardMaterial color="#cbd5e1" roughness={0.35} />
+                        </mesh>
+                        <mesh position={[0, 0, 0.016]} rotation={[Math.PI / 2, 0, 0]}>
+                          <cylinderGeometry args={[0.024, 0.024, 0.006, 12]} />
+                          <meshStandardMaterial color="#0f172a" roughness={0.7} />
+                        </mesh>
+                        {/* Pink/Magenta P100 Particulate Accent Band */}
+                        <mesh position={[0, 0, 0.004]} rotation={[Math.PI / 2, 0, 0]}>
+                          <cylinderGeometry args={[0.0345, 0.0345, 0.007, 14]} />
+                          <meshStandardMaterial color="#db2777" roughness={0.45} />
+                        </mesh>
+                      </group>
+                    ))}
+                    {/* Head & Neck Harness Strap */}
+                    <mesh position={[0, 0.01, -0.04]} rotation={[Math.PI / 2, 0, 0]}>
+                      <torusGeometry args={[0.055, 0.005, 6, 14]} />
+                      <meshStandardMaterial color="#0f172a" roughness={0.85} />
+                    </mesh>
+                  </group>
+                </group>
+              ) : (
+                <mesh position={[0, -0.075, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                  <ringGeometry args={[0.05, 0.075, 16]} />
+                  <meshBasicMaterial color="#10b981" side={THREE.DoubleSide} />
+                </mesh>
+              )}
             </group>
-          )}
-        </group>
-
-        {/* ITEM 2: MASKER RESPIRATOR CARTRIDGE ABU-ABU & KACAMATA SAFETY (Interactive) */}
-        <group
-          position={[0.36, 1.80, 0.0]}
-          onClick={(e) => handleSlotClick(e, 'mask', 0)}
-          onPointerOver={(e) =>
-            setHover(e, getSlotHoverText('mask', 0, 'Masker Respirator Cartridge & Kacamata Safety'))
-          }
-          onPointerOut={clearHover}
-        >
-          {/* Small Stand Pedestal */}
-          <mesh position={[0, -0.05, -0.02]}>
-            <cylinderGeometry args={[0.02, 0.04, 0.06, 10]} />
-            <meshStandardMaterial color="#475569" metalness={0.6} />
-          </mesh>
-
-          {!equippedApdSlots.mask ? (
-            <group>
-              {/* Clear Safety Goggles (Top) */}
-              <group position={[0, 0.055, 0.02]}>
-                {/* Black Goggle Frame */}
-                <mesh position={[0, 0.018, 0]}>
-                  <boxGeometry args={[0.15, 0.014, 0.025]} />
-                  <meshStandardMaterial color="#0f172a" roughness={0.5} />
-                </mesh>
-                {/* Clear Lens */}
-                <mesh position={[0, -0.004, 0.005]}>
-                  <boxGeometry args={[0.142, 0.042, 0.012]} />
-                  <meshStandardMaterial
-                    color="#e0f2fe"
-                    transparent
-                    opacity={0.65}
-                    roughness={0.15}
-                    metalness={0.3}
-                  />
-                </mesh>
-                {/* Black Elastic Headband */}
-                <mesh position={[0, 0.005, -0.035]} rotation={[Math.PI / 2, 0, 0]}>
-                  <torusGeometry args={[0.068, 0.006, 6, 14]} />
-                  <meshStandardMaterial color="#1e293b" roughness={0.8} />
-                </mesh>
-              </group>
-
-              {/* Half-Face Cartridge Respirator Mask (Bottom) */}
-              <group position={[0, -0.015, 0.02]}>
-                {/* Dark Grey Facepiece Body */}
-                <mesh scale={[0.95, 1.05, 1.0]}>
-                  <sphereGeometry args={[0.058, 12, 10]} />
-                  <meshStandardMaterial
-                    color={hoveredItem?.includes('Masker') ? '#64748b' : '#334155'}
-                    roughness={0.6}
-                  />
-                </mesh>
-                {/* Light Grey Front Filter Holder Collar */}
-                <mesh position={[0, -0.006, 0.052]} rotation={[Math.PI / 2, 0, 0]}>
-                  <cylinderGeometry args={[0.042, 0.046, 0.024, 14]} />
-                  <meshStandardMaterial color="#94a3b8" roughness={0.4} />
-                </mesh>
-                {/* Prominent Round Light-Grey Filter Cartridge (Sesuai Foto) */}
-                <mesh position={[0, -0.008, 0.076]} rotation={[Math.PI / 2, 0, 0]}>
-                  <cylinderGeometry args={[0.038, 0.038, 0.028, 14]} />
-                  <meshStandardMaterial color="#cbd5e1" roughness={0.35} />
-                </mesh>
-                {/* Filter Intake Center Vent */}
-                <mesh position={[0, -0.008, 0.091]} rotation={[Math.PI / 2, 0, 0]}>
-                  <cylinderGeometry args={[0.022, 0.022, 0.004, 12]} />
-                  <meshStandardMaterial color="#475569" roughness={0.7} />
-                </mesh>
-              </group>
-            </group>
-          ) : (
-            <mesh position={[0, -0.075, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.05, 0.075, 16]} />
-              <meshBasicMaterial color="#10b981" side={THREE.DoubleSide} />
-            </mesh>
-          )}
-        </group>
+          );
+        })()}
 
         {/* --------------------------------------------------------------------- */}
-        {/* TIER 2 (HANGING RAIL): BAJU COVERALL / WEARPACK PUTIH BERTUDUNG       */}
+        {/* TIER 2 (HANGING RAIL): WEARPACK TAHAN PANAS & APRON KULIT ALUMINIZED  */}
         {/* --------------------------------------------------------------------- */}
         <mesh position={[0, 1.50, -0.14]} rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.012, 0.012, 1.34, 10]} />
           <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} />
         </mesh>
 
-        {/* ITEM 3: BAJU COVERALL PUTIH BERTUDUNG - SLOT 0 KIRI (Interactive) */}
-        <group
-          position={[-0.38, 1.15, -0.10]}
-          onClick={(e) => handleSlotClick(e, 'apron', 0)}
-          onPointerOver={(e) =>
-            setHover(e, getSlotHoverText('apron', 0, 'Baju Coverall / Wearpack Putih #1 (Kiri)'))
-          }
-          onPointerOut={clearHover}
-        >
-          {/* Metal Hanger Hook */}
-          <mesh position={[0, 0.33, -0.02]}>
-            <torusGeometry args={[0.028, 0.005, 6, 12, Math.PI]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.85} />
-          </mesh>
+        {[
+          { slotIdx: 0, x: -0.38, label: 'Kiri' },
+          { slotIdx: 1, x: 0.04, label: 'Tengah' },
+          { slotIdx: 2, x: 0.42, label: 'Kanan' },
+        ].map(({ slotIdx, x, label }) => {
+          const slotName = `Wearpack Tahan Panas & Apron Kulit #${slotIdx + 1} (${label})`;
+          const isSelected =
+            selectedApdPreview?.category === 'apron' && selectedApdPreview?.slotIndex === slotIdx;
+          const isHighlighted = isSelected || hoveredItem?.includes(`#${slotIdx + 1}`);
+          // Foundry flame-retardant reddish-brown wearpack + warm orange-brown leather apron (Foto Referensi 3)
+          const suitColor = isSelected ? '#b45309' : isHighlighted ? '#9a3412' : '#7c2d12';
+          const suitPantsColor = isSelected ? '#9a3412' : isHighlighted ? '#852d10' : '#6c240c';
+          const shoulderYokeColor = isSelected ? '#fef3c7' : isHighlighted ? '#fde68a' : '#e2d6c1';
+          const apronBodyColor = isSelected ? '#fb923c' : isHighlighted ? '#ea580c' : '#c2410c';
+          const apronHemColor = isSelected ? '#fdba74' : isHighlighted ? '#f97316' : '#d95b16';
 
-          {equippedApdSlots.apron !== 0 ? (
-            <group>
-              {/* White Protective Hood (Tudung Kepala Putih) */}
-              <mesh position={[0, 0.24, 0]}>
-                <sphereGeometry args={[0.072, 12, 10]} />
-                <meshStandardMaterial
-                  color={hoveredItem?.includes('Coverall') ? '#e0f2fe' : '#f8fafc'}
-                  roughness={0.65}
-                />
-              </mesh>
-              {/* Hood Face Opening */}
-              <mesh position={[0, 0.24, 0.066]}>
-                <circleGeometry args={[0.042, 12]} />
-                <meshBasicMaterial color="#1e293b" />
-              </mesh>
-
-              {/* Main White Coverall Torso */}
-              <mesh position={[0, 0.04, 0]}>
-                <boxGeometry args={[0.24, 0.30, 0.045]} />
-                <meshStandardMaterial
-                  color={hoveredItem?.includes('Coverall') ? '#e0f2fe' : '#f8fafc'}
-                  roughness={0.65}
-                />
-              </mesh>
-              {/* Front Center Zipper Seam & Waist Line */}
-              <mesh position={[0, 0.04, 0.024]}>
-                <boxGeometry args={[0.008, 0.29, 0.004]} />
-                <meshStandardMaterial color="#cbd5e1" />
-              </mesh>
-              <mesh position={[0, -0.03, 0]}>
-                <boxGeometry args={[0.245, 0.012, 0.048]} />
-                <meshStandardMaterial color="#e2e8f0" />
-              </mesh>
-
-              {/* Left & Right Long White Sleeves */}
-              <mesh position={[-0.145, 0.05, 0]} rotation={[0, 0, 0.16]}>
-                <cylinderGeometry args={[0.034, 0.028, 0.26, 8]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.65} />
-              </mesh>
-              <mesh position={[0.145, 0.05, 0]} rotation={[0, 0, -0.16]}>
-                <cylinderGeometry args={[0.034, 0.028, 0.26, 8]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.65} />
-              </mesh>
-
-              {/* Left & Right Coverall Pants Legs */}
-              <mesh position={[-0.062, -0.20, 0]}>
-                <cylinderGeometry args={[0.048, 0.040, 0.22, 8]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.65} />
-              </mesh>
-              <mesh position={[0.062, -0.20, 0]}>
-                <cylinderGeometry args={[0.048, 0.040, 0.22, 8]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.65} />
-              </mesh>
-            </group>
-          ) : (
-            <mesh position={[0, 0.26, -0.02]}>
-              <cylinderGeometry args={[0.006, 0.006, 0.10, 8]} />
-              <meshBasicMaterial color="#10b981" />
-            </mesh>
-          )}
-        </group>
-
-        {/* 2 Spare White Hooded Coveralls Hanging on Right Side - SLOT 1 & 2 (Interactive) */}
-        {[0.04, 0.42].map((ax, ai) => {
-          const slotIdx = ai + 1;
-          const slotName = `Baju Coverall / Wearpack Putih #${slotIdx + 1} (${ai === 0 ? 'Tengah' : 'Kanan'})`;
           return (
             <group
-              key={`coverall-spare-${ai}`}
-              position={[ax, 1.15, -0.10]}
+              key={`wearpack-apron-slot-${slotIdx}`}
+              position={[x, 1.15, -0.10]}
               onClick={(e) => handleSlotClick(e, 'apron', slotIdx)}
               onPointerOver={(e) => setHover(e, getSlotHoverText('apron', slotIdx, slotName))}
               onPointerOut={clearHover}
             >
+              {/* Metal Hanger Hook & Wooden/Steel Shoulder Bar */}
+              <mesh position={[0, 0.33, -0.012]}>
+                <torusGeometry args={[0.028, 0.005, 6, 12, Math.PI]} />
+                <meshStandardMaterial color="#cbd5e1" metalness={0.85} />
+              </mesh>
+              <mesh position={[0, 0.232, -0.012]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.007, 0.007, 0.25, 8]} />
+                <meshStandardMaterial color="#94a3b8" metalness={0.75} roughness={0.3} />
+              </mesh>
+
               {equippedApdSlots.apron !== slotIdx ? (
                 <group>
-                  <mesh position={[0, 0.33, -0.02]}>
-                    <torusGeometry args={[0.028, 0.005, 6, 12, Math.PI]} />
-                    <meshStandardMaterial color="#cbd5e1" metalness={0.85} />
+                  {isSelected && (
+                    <mesh position={[0, 0.27, 0.048]}>
+                      <boxGeometry args={[0.31, 0.02, 0.02]} />
+                      <meshBasicMaterial color="#f59e0b" />
+                    </mesh>
+                  )}
+
+                  {/* =========================================================== */}
+                  {/* BACK LAYER (Z = -0.032 to +0.010): FLAME-RETARDANT WEARPACK  */}
+                  {/* Strictly behind Z = +0.012 so ZERO clipping into front apron */}
+                  {/* =========================================================== */}
+                  {/* Dark Stand-Up Neck Collar */}
+                  <mesh position={[0, 0.222, -0.012]}>
+                    <boxGeometry args={[0.096, 0.038, 0.036]} />
+                    <meshStandardMaterial color="#1c1917" roughness={0.8} />
                   </mesh>
-                  <mesh position={[0, 0.24, 0]}>
-                    <sphereGeometry args={[0.068, 10, 8]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes(slotName) ? '#ffffff' : '#f1f5f9'}
-                      roughness={0.7}
-                    />
+                  {/* Protective Light Cream/Tan Shoulder Cape Yokes (Matching Photo 3 shoulders) */}
+                  <mesh position={[-0.082, 0.194, -0.010]} rotation={[0, 0, 0.18]}>
+                    <boxGeometry args={[0.108, 0.034, 0.042]} />
+                    <meshStandardMaterial color={shoulderYokeColor} roughness={0.6} />
                   </mesh>
-                  <mesh position={[0, 0.04, 0]}>
-                    <boxGeometry args={[0.22, 0.29, 0.04]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes(slotName) ? '#ffffff' : '#f1f5f9'}
-                      roughness={0.7}
-                    />
+                  <mesh position={[0.082, 0.194, -0.010]} rotation={[0, 0, -0.18]}>
+                    <boxGeometry args={[0.108, 0.034, 0.042]} />
+                    <meshStandardMaterial color={shoulderYokeColor} roughness={0.6} />
                   </mesh>
-                  <mesh position={[-0.135, 0.05, 0]} rotation={[0, 0, 0.15]}>
-                    <cylinderGeometry args={[0.032, 0.026, 0.25, 8]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes(slotName) ? '#ffffff' : '#f1f5f9'}
-                      roughness={0.7}
-                    />
+
+                  {/* Wearpack Jacket Torso (Z: -0.032 to +0.008) */}
+                  <mesh position={[0, 0.055, -0.012]}>
+                    <boxGeometry args={[0.225, 0.28, 0.040]} />
+                    <meshStandardMaterial color={suitColor} roughness={0.78} />
                   </mesh>
-                  <mesh position={[0.135, 0.05, 0]} rotation={[0, 0, -0.15]}>
-                    <cylinderGeometry args={[0.032, 0.026, 0.25, 8]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes(slotName) ? '#ffffff' : '#f1f5f9'}
-                      roughness={0.7}
-                    />
+
+                  {/* Long Tailored Sleeves Draping Down Naturally (Z centered at -0.008, max Z = +0.018 outside apron width) */}
+                  <group position={[-0.138, 0.045, -0.008]} rotation={[0, 0, 0.12]}>
+                    <mesh>
+                      <boxGeometry args={[0.054, 0.27, 0.036]} />
+                      <meshStandardMaterial color={suitColor} roughness={0.78} />
+                    </mesh>
+                    {/* Dark Ribbed Wrist Cuff */}
+                    <mesh position={[0, -0.142, 0]}>
+                      <boxGeometry args={[0.048, 0.024, 0.034]} />
+                      <meshStandardMaterial color="#1c1917" roughness={0.85} />
+                    </mesh>
+                  </group>
+                  <group position={[0.138, 0.045, -0.008]} rotation={[0, 0, -0.12]}>
+                    <mesh>
+                      <boxGeometry args={[0.054, 0.27, 0.036]} />
+                      <meshStandardMaterial color={suitColor} roughness={0.78} />
+                    </mesh>
+                    {/* Dark Ribbed Wrist Cuff */}
+                    <mesh position={[0, -0.142, 0]}>
+                      <boxGeometry args={[0.048, 0.024, 0.034]} />
+                      <meshStandardMaterial color="#1c1917" roughness={0.85} />
+                    </mesh>
+                  </group>
+
+                  {/* Flat Hung Wearpack Trouser Legs (Z: -0.030 to +0.006 -> 20mm clear behind Apron!) */}
+                  <mesh position={[-0.058, -0.195, -0.012]}>
+                    <boxGeometry args={[0.082, 0.25, 0.036]} />
+                    <meshStandardMaterial color={suitPantsColor} roughness={0.8} />
                   </mesh>
-                  <mesh position={[-0.058, -0.19, 0]}>
-                    <cylinderGeometry args={[0.044, 0.038, 0.20, 8]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes(slotName) ? '#ffffff' : '#f1f5f9'}
-                      roughness={0.7}
-                    />
+                  <mesh position={[0.058, -0.195, -0.012]}>
+                    <boxGeometry args={[0.082, 0.25, 0.036]} />
+                    <meshStandardMaterial color={suitPantsColor} roughness={0.8} />
                   </mesh>
-                  <mesh position={[0.058, -0.19, 0]}>
-                    <cylinderGeometry args={[0.044, 0.038, 0.20, 8]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes(slotName) ? '#ffffff' : '#f1f5f9'}
-                      roughness={0.7}
-                    />
+
+                  {/* =========================================================== */}
+                  {/* FRONT LAYER (Z = +0.024 to +0.040): FOUNDRY LEATHER APRON    */}
+                  {/* Matches Photo 3: V-neck straps, chest pocket, knee-length hem */}
+                  {/* =========================================================== */}
+                  {/* Left & Right V-Neck Suspenders Straps */}
+                  <mesh position={[-0.052, 0.176, 0.022]} rotation={[0, 0, -0.24]}>
+                    <boxGeometry args={[0.018, 0.095, 0.008]} />
+                    <meshStandardMaterial color={shoulderYokeColor} roughness={0.65} />
+                  </mesh>
+                  <mesh position={[0.052, 0.176, 0.022]} rotation={[0, 0, 0.24]}>
+                    <boxGeometry args={[0.018, 0.095, 0.008]} />
+                    <meshStandardMaterial color={shoulderYokeColor} roughness={0.65} />
+                  </mesh>
+
+                  {/* Upper Bib Chest Panel */}
+                  <mesh position={[0, 0.095, 0.026]}>
+                    <boxGeometry args={[0.155, 0.13, 0.010]} />
+                    <meshStandardMaterial color={apronBodyColor} roughness={0.58} metalness={0.08} />
+                  </mesh>
+
+                  {/* Main Apron Skirt Torso-to-Thigh Panel */}
+                  <mesh position={[0, -0.045, 0.026]}>
+                    <boxGeometry args={[0.196, 0.17, 0.010]} />
+                    <meshStandardMaterial color={apronBodyColor} roughness={0.58} metalness={0.08} />
+                  </mesh>
+
+                  {/* Reinforced Lower Knee Hem Panel (Distinct stitched band at bottom as in Photo 3) */}
+                  <mesh position={[0, -0.168, 0.027]}>
+                    <boxGeometry args={[0.198, 0.078, 0.011]} />
+                    <meshStandardMaterial color={apronHemColor} roughness={0.52} metalness={0.1} />
+                  </mesh>
+                  {/* Clean Bottom Seam Trim */}
+                  <mesh position={[0, -0.208, 0.028]}>
+                    <boxGeometry args={[0.200, 0.006, 0.012]} />
+                    <meshStandardMaterial color="#431407" roughness={0.7} />
+                  </mesh>
+
+                  {/* Front Rectangular Bib Chest Pocket + Brand Label Patch (Matches Photo 3) */}
+                  <group position={[0, 0.092, 0.034]}>
+                    <mesh>
+                      <boxGeometry args={[0.104, 0.068, 0.007]} />
+                      <meshStandardMaterial color={apronHemColor} roughness={0.55} />
+                    </mesh>
+                    {/* Pocket Top Flap Seam */}
+                    <mesh position={[0, 0.026, 0.004]}>
+                      <boxGeometry args={[0.106, 0.012, 0.004]} />
+                      <meshStandardMaterial color="#9a3412" roughness={0.65} />
+                    </mesh>
+                    {/* Dark Stitched Label Strip on Chest Pocket */}
+                    <mesh position={[0, 0.012, 0.005]}>
+                      <boxGeometry args={[0.046, 0.010, 0.003]} />
+                      <meshStandardMaterial color="#1c1917" roughness={0.8} />
+                    </mesh>
+                  </group>
+
+                  {/* Side Waist Tie Tabs (Tucked cleanly at sides, Rear-tied per K3 rule) */}
+                  <mesh position={[-0.104, 0.01, 0.014]}>
+                    <boxGeometry args={[0.016, 0.016, 0.032]} />
+                    <meshStandardMaterial color="#431407" roughness={0.75} />
+                  </mesh>
+                  <mesh position={[0.104, 0.01, 0.014]}>
+                    <boxGeometry args={[0.016, 0.016, 0.032]} />
+                    <meshStandardMaterial color="#431407" roughness={0.75} />
                   </mesh>
                 </group>
               ) : (
-                <mesh position={[0, 0.26, -0.02]}>
-                  <cylinderGeometry args={[0.005, 0.005, 0.08, 8]} />
+                <mesh position={[0, 0.26, -0.012]}>
+                  <cylinderGeometry args={[0.006, 0.006, 0.10, 8]} />
                   <meshBasicMaterial color="#10b981" />
                 </mesh>
               )}
@@ -924,105 +1116,74 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
         })}
 
         {/* --------------------------------------------------------------------- */}
-        {/* TIER 3 (MIDDLE SHELF): SARUNG TANGAN KERJA RAJUT ABU-ABU GELAP        */}
+        {/* TIER 3 (MIDDLE SHELF): SARUNG TANGAN KERJA TAHAN PANAS (GAUNTLET)     */}
         {/* --------------------------------------------------------------------- */}
         <mesh position={[0, 0.72, -0.02]}>
           <boxGeometry args={[1.40, 0.03, 0.36]} />
           <meshStandardMaterial {...shelfMat} />
         </mesh>
 
-        {/* ITEM 4: SARUNG TANGAN KERJA ABU-ABU GELAP - SLOT 0 KIRI (Interactive) */}
-        <group
-          position={[-0.36, 0.76, 0.0]}
-          onClick={(e) => handleSlotClick(e, 'gloves', 0)}
-          onPointerOver={(e) =>
-            setHover(e, getSlotHoverText('gloves', 0, 'Sarung Tangan Kerja Rajut Abu-Abu #1 (Kiri)'))
-          }
-          onPointerOut={clearHover}
-        >
-          {equippedApdSlots.gloves !== 0 ? (
-            <group>
-              {[-0.058, 0.058].map((gx, gi) => (
-                <group key={`glove-hand-${gi}`} position={[gx, 0, 0]}>
-                  {/* Dark Ribbed Wrist Cuff */}
-                  <mesh position={[0, 0, -0.065]} rotation={[Math.PI / 2, 0, 0]}>
-                    <cylinderGeometry args={[0.028, 0.03, 0.048, 8]} />
-                    <meshStandardMaterial color="#1e293b" roughness={0.85} />
-                  </mesh>
-                  {/* Charcoal Knit Palm Body */}
-                  <mesh position={[0, 0, -0.005]}>
-                    <boxGeometry args={[0.066, 0.022, 0.082]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes('Sarung Tangan Kerja Rajut Abu-Abu #1') ? '#64748b' : '#334155'}
-                      roughness={0.8}
-                    />
-                  </mesh>
-                  {/* 4 Knit Fingers */}
-                  {[-0.022, -0.007, 0.007, 0.022].map((fx, fi) => (
-                    <mesh
-                      key={`f-${fi}`}
-                      position={[fx, 0, 0.056]}
-                      rotation={[Math.PI / 2, 0, 0]}
-                    >
-                      <cylinderGeometry args={[0.007, 0.006, 0.05, 6]} />
-                      <meshStandardMaterial
-                        color={hoveredItem?.includes('Sarung Tangan Kerja Rajut Abu-Abu #1') ? '#64748b' : '#334155'}
-                        roughness={0.8}
-                      />
-                    </mesh>
-                  ))}
-                  {/* Thumb */}
-                  <mesh
-                    position={[gi === 0 ? 0.04 : -0.04, 0, 0.012]}
-                    rotation={[Math.PI / 2, 0, gi === 0 ? -0.45 : 0.45]}
-                  >
-                    <cylinderGeometry args={[0.008, 0.007, 0.042, 6]} />
-                    <meshStandardMaterial color="#334155" roughness={0.8} />
-                  </mesh>
-                </group>
-              ))}
-            </group>
-          ) : (
-            <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[0.22, 0.22]} />
-              <meshBasicMaterial color="#10b981" transparent opacity={0.65} side={THREE.DoubleSide} />
-            </mesh>
-          )}
-        </group>
+        {[
+          { slotIdx: 0, x: -0.36, label: 'Kiri' },
+          { slotIdx: 1, x: 0.04, label: 'Tengah' },
+          { slotIdx: 2, x: 0.40, label: 'Kanan' },
+        ].map(({ slotIdx, x, label }) => {
+          const slotName = `Sarung Tangan Tahan Panas Gauntlet #${slotIdx + 1} (${label})`;
+          const isSelected =
+            selectedApdPreview?.category === 'gloves' && selectedApdPreview?.slotIndex === slotIdx;
+          const isHighlighted = isSelected || hoveredItem?.includes(`#${slotIdx + 1}`);
+          const palmColor = isSelected ? '#f59e0b' : isHighlighted ? '#d97706' : '#b45309';
+          const gauntletColor = isSelected ? '#e2e8f0' : '#94a3b8';
 
-        {/* Spare Dark Grey Gloves on Shelf - SLOT 1 & 2 (Interactive) */}
-        {[0.04, 0.40].map((sx, si) => {
-          const slotIdx = si + 1;
-          const slotName = `Sarung Tangan Kerja Rajut Abu-Abu #${slotIdx + 1} (${si === 0 ? 'Tengah' : 'Kanan'})`;
           return (
             <group
-              key={`gloves-spare-${si}`}
-              position={[sx, 0.76, 0.0]}
+              key={`gloves-slot-${slotIdx}`}
+              position={[x, 0.76, 0.0]}
               onClick={(e) => handleSlotClick(e, 'gloves', slotIdx)}
               onPointerOver={(e) => setHover(e, getSlotHoverText('gloves', slotIdx, slotName))}
               onPointerOut={clearHover}
             >
               {equippedApdSlots.gloves !== slotIdx ? (
                 <group>
-                  {[-0.052, 0.052].map((gx, gi) => (
-                    <group key={`sp-g-${gi}`} position={[gx, 0, 0]}>
-                      <mesh position={[0, 0, -0.06]} rotation={[Math.PI / 2, 0, 0]}>
-                        <cylinderGeometry args={[0.026, 0.028, 0.045, 8]} />
-                        <meshStandardMaterial color="#1e293b" roughness={0.85} />
+                  {isSelected && (
+                    <mesh position={[0, -0.022, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                      <ringGeometry args={[0.11, 0.135, 24]} />
+                      <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
+                    </mesh>
+                  )}
+                  {[-0.056, 0.056].map((gx, gi) => (
+                    <group key={`glove-hand-${slotIdx}-${gi}`} position={[gx, 0, 0]}>
+                      {/* Extended Heat-Shielded Aluminized Gauntlet Cuff (15-20 cm) */}
+                      <mesh position={[0, 0, -0.078]} rotation={[Math.PI / 2, 0, 0]}>
+                        <cylinderGeometry args={[0.031, 0.038, 0.075, 10]} />
+                        <meshStandardMaterial color={gauntletColor} metalness={0.55} roughness={0.35} />
                       </mesh>
-                      <mesh position={[0, 0, 0.01]}>
-                        <boxGeometry args={[0.062, 0.022, 0.11]} />
-                        <meshStandardMaterial
-                          color={hoveredItem?.includes(slotName) ? '#64748b' : '#334155'}
-                          roughness={0.8}
-                        />
+                      {/* Thick Kevlar / Heat-Resistant Leather Palm */}
+                      <mesh position={[0, 0, -0.005]}>
+                        <boxGeometry args={[0.066, 0.024, 0.082]} />
+                        <meshStandardMaterial color={palmColor} roughness={0.75} />
+                      </mesh>
+                      {/* 4 Protective Fingers */}
+                      {[-0.022, -0.007, 0.007, 0.022].map((fx, fi) => (
+                        <mesh key={`f-${fi}`} position={[fx, 0, 0.056]} rotation={[Math.PI / 2, 0, 0]}>
+                          <cylinderGeometry args={[0.007, 0.006, 0.05, 6]} />
+                          <meshStandardMaterial color={palmColor} roughness={0.75} />
+                        </mesh>
+                      ))}
+                      {/* Thumb */}
+                      <mesh
+                        position={[gi === 0 ? 0.04 : -0.04, 0, 0.012]}
+                        rotation={[Math.PI / 2, 0, gi === 0 ? -0.45 : 0.45]}
+                      >
+                        <cylinderGeometry args={[0.008, 0.007, 0.042, 6]} />
+                        <meshStandardMaterial color={palmColor} roughness={0.75} />
                       </mesh>
                     </group>
                   ))}
                 </group>
               ) : (
                 <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                  <planeGeometry args={[0.18, 0.18]} />
+                  <planeGeometry args={[0.20, 0.20]} />
                   <meshBasicMaterial color="#10b981" transparent opacity={0.65} side={THREE.DoubleSide} />
                 </mesh>
               )}
@@ -1031,98 +1192,74 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
         })}
 
         {/* --------------------------------------------------------------------- */}
-        {/* TIER 4 (BOTTOM SHELF): SEPATU BOOT SAFETY KUNING TINGGI BERSOL HITAM  */}
+        {/* TIER 4 (BOTTOM SHELF): SEPATU BOOT FOUNDRY & PELINDUNG BETIS (SPATS)  */}
         {/* --------------------------------------------------------------------- */}
         <mesh position={[0, 0.26, -0.02]}>
           <boxGeometry args={[1.40, 0.03, 0.36]} />
           <meshStandardMaterial {...shelfMat} />
         </mesh>
 
-        {/* ITEM 5: SEPATU BOOT SAFETY KUNING BERSOL HITAM - SLOT 0 KIRI (Interactive) */}
-        <group
-          position={[-0.38, 0.28, -0.01]}
-          onClick={(e) => handleSlotClick(e, 'boots', 0)}
-          onPointerOver={(e) =>
-            setHover(e, getSlotHoverText('boots', 0, 'Sepatu Boot Safety Kuning #1 (Kiri)'))
-          }
-          onPointerOut={clearHover}
-        >
-          {equippedApdSlots.boots !== 0 ? (
-            <group>
-              {[-0.062, 0.062].map((bx, bi) => (
-                <group key={`boot-pair-${bi}`} position={[bx, 0, 0]}>
-                  {/* Tall Bright Yellow Boot Shaft (Sesuai Foto) */}
-                  <mesh position={[0, 0.13, -0.015]}>
-                    <cylinderGeometry args={[0.043, 0.037, 0.21, 12]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes('Sepatu Boot Safety Kuning #1') ? '#fde047' : '#eab308'}
-                      roughness={0.3}
-                    />
-                  </mesh>
-                  {/* Yellow Instep & Rounded Toe Vamp */}
-                  <mesh position={[0, 0.038, 0.03]} rotation={[Math.PI / 2, 0, 0]}>
-                    <cylinderGeometry args={[0.035, 0.039, 0.14, 10]} />
-                    <meshStandardMaterial
-                      color={hoveredItem?.includes('Sepatu Boot Safety Kuning #1') ? '#fde047' : '#eab308'}
-                      roughness={0.3}
-                    />
-                  </mesh>
-                  {/* Thick Black Rubber Lugged Sole (Sol Hitam Tebal Sesuai Foto) */}
-                  <mesh position={[0, 0.012, 0.022]}>
-                    <boxGeometry args={[0.082, 0.024, 0.185]} />
-                    <meshStandardMaterial color="#0f172a" roughness={0.85} />
-                  </mesh>
-                </group>
-              ))}
-            </group>
-          ) : (
-            <mesh position={[0, 0.005, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[0.22, 0.22]} />
-              <meshBasicMaterial color="#10b981" transparent opacity={0.65} side={THREE.DoubleSide} />
-            </mesh>
-          )}
-        </group>
+        {[
+          { slotIdx: 0, x: -0.38, label: 'Kiri' },
+          { slotIdx: 1, x: 0.02, label: 'Tengah' },
+          { slotIdx: 2, x: 0.40, label: 'Kanan' },
+        ].map(({ slotIdx, x, label }) => {
+          const slotName = `Sepatu Boot Keselamatan Hitam #${slotIdx + 1} (${label})`;
+          const isSelected =
+            selectedApdPreview?.category === 'boots' && selectedApdPreview?.slotIndex === slotIdx;
+          const isHighlighted = isSelected || hoveredItem?.includes(`#${slotIdx + 1}`);
+          // Clean plain black foundry safety boots (#18181b / #27272a on hover)
+          const bootUpperColor = isSelected ? '#3f3f46' : isHighlighted ? '#27272a' : '#18181b';
+          const bootSoleColor = '#09090b';
 
-        {/* Spare Tall Yellow Safety Boots with Black Soles - SLOT 1 & 2 (Interactive) */}
-        {[0.02, 0.40].map((sx, si) => {
-          const slotIdx = si + 1;
-          const slotName = `Sepatu Boot Safety Kuning #${slotIdx + 1} (${si === 0 ? 'Tengah' : 'Kanan'})`;
           return (
             <group
-              key={`boot-spare-${si}`}
-              position={[sx, 0.28, -0.01]}
+              key={`boots-slot-${slotIdx}`}
+              position={[x, 0.28, -0.01]}
               onClick={(e) => handleSlotClick(e, 'boots', slotIdx)}
               onPointerOver={(e) => setHover(e, getSlotHoverText('boots', slotIdx, slotName))}
               onPointerOut={clearHover}
             >
               {equippedApdSlots.boots !== slotIdx ? (
                 <group>
-                  {[-0.058, 0.058].map((bx, bi) => (
-                    <group key={`sp-b-${bi}`} position={[bx, 0, 0]}>
-                      <mesh position={[0, 0.125, -0.015]}>
-                        <cylinderGeometry args={[0.041, 0.036, 0.20, 10]} />
-                        <meshStandardMaterial
-                          color={hoveredItem?.includes(slotName) ? '#fde047' : '#eab308'}
-                          roughness={0.35}
-                        />
+                  {isSelected && (
+                    <mesh position={[0, 0.004, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>
+                      <ringGeometry args={[0.125, 0.155, 24]} />
+                      <meshBasicMaterial color="#f59e0b" side={THREE.DoubleSide} />
+                    </mesh>
+                  )}
+                  {[-0.06, 0.06].map((bx, bi) => (
+                    <group key={`boot-pair-${slotIdx}-${bi}`} position={[bx, 0, 0]}>
+                      {/* Plain Black Slip-On Safety Boot Shaft */}
+                      <mesh position={[0, 0.118, -0.015]}>
+                        <cylinderGeometry args={[0.041, 0.036, 0.19, 14]} />
+                        <meshStandardMaterial color={bootUpperColor} roughness={0.62} metalness={0.08} />
                       </mesh>
-                      <mesh position={[0, 0.036, 0.028]} rotation={[Math.PI / 2, 0, 0]}>
-                        <cylinderGeometry args={[0.034, 0.038, 0.13, 10]} />
-                        <meshStandardMaterial
-                          color={hoveredItem?.includes(slotName) ? '#fde047' : '#eab308'}
-                          roughness={0.35}
-                        />
+                      {/* Clean Black Collar Rim */}
+                      <mesh position={[0, 0.212, -0.015]} rotation={[Math.PI / 2, 0, 0]}>
+                        <torusGeometry args={[0.040, 0.0045, 8, 16]} />
+                        <meshStandardMaterial color={bootSoleColor} roughness={0.75} />
                       </mesh>
-                      <mesh position={[0, 0.012, 0.02]}>
-                        <boxGeometry args={[0.078, 0.024, 0.175]} />
-                        <meshStandardMaterial color="#0f172a" roughness={0.85} />
+                      {/* Plain Black Instep & Rounded Steel-Toe Vamp */}
+                      <mesh position={[0, 0.038, 0.028]} rotation={[Math.PI / 2, 0, 0]}>
+                        <cylinderGeometry args={[0.034, 0.038, 0.125, 12]} />
+                        <meshStandardMaterial color={bootUpperColor} roughness={0.62} metalness={0.08} />
+                      </mesh>
+                      <mesh position={[0, 0.036, 0.086]}>
+                        <sphereGeometry args={[0.035, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+                        <meshStandardMaterial color={bootUpperColor} roughness={0.58} metalness={0.1} />
+                      </mesh>
+                      {/* Heavy Black Anti-Slip Nitrile Outsole */}
+                      <mesh position={[0, 0.012, 0.022]}>
+                        <boxGeometry args={[0.080, 0.024, 0.185]} />
+                        <meshStandardMaterial color={bootSoleColor} roughness={0.88} />
                       </mesh>
                     </group>
                   ))}
                 </group>
               ) : (
                 <mesh position={[0, 0.005, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>
-                  <planeGeometry args={[0.18, 0.18]} />
+                  <planeGeometry args={[0.20, 0.20]} />
                   <meshBasicMaterial color="#10b981" transparent opacity={0.65} side={THREE.DoubleSide} />
                 </mesh>
               )}
@@ -1155,16 +1292,17 @@ export const PPERackStation: React.FC<PPERackStationProps> = ({
         {hoveredItem && !feedbackToast && (
           <group position={[0, 2.38, 0]}>
             <mesh>
-              <planeGeometry args={[1.15, 0.16]} />
+              <planeGeometry args={[1.28, 0.16]} />
               <meshBasicMaterial color="#0284c7" />
             </mesh>
             <Text
               position={[0, 0, 0.01]}
-              fontSize={0.034}
+              fontSize={0.031}
               color="#ffffff"
               fontWeight="bold"
               anchorX="center"
               anchorY="middle"
+              maxWidth={1.22}
             >
               {hoveredItem}
             </Text>

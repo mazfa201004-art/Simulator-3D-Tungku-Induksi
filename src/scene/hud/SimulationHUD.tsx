@@ -10,15 +10,19 @@ import { HeatChargeModal } from './HeatChargeModal';
 import { SOPGuidePanel } from './SOPGuidePanel';
 import { JobOrderModal } from './JobOrderModal';
 import { PPEModal } from './PPEModal';
+import { ApdGuideCallout } from './ApdGuideCallout';
+import { ObjectGuideCallout } from './ObjectGuideCallout';
 import { InspectionModal } from './InspectionModal';
 import { MeltingJobSheetModal } from './MeltingJobSheetModal';
 import { ReportCardModal } from './ReportCardModal';
 import { CabinetControlModal } from './CabinetControlModal';
+import { TiltControlModal } from './TiltControlModal';
 import { CoagulantDosingModal } from './CoagulantDosingModal';
 import { AparInspectionModal } from './AparInspectionModal';
 import { ScrapSortingModal } from './ScrapSortingModal';
 import { SequentialChargingModal } from './SequentialChargingModal';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
+import { APD_GUIDES } from '../../sim/apdGuides';
 import { useViewportProfile } from './useViewportProfile';
 
 export const SimulationHUD: React.FC = () => {
@@ -29,7 +33,6 @@ export const SimulationHUD: React.FC = () => {
   const topBtnHeight = isShortLandscape ? '30px' : isMobile ? '34px' : '30px';
   const topBtnPad = isMobile ? '0 7px' : '0 8px';
   const topBtnFont = isMobile ? '10px' : '10.5px';
-  const dockBtnMinH = isShortLandscape ? '34px' : '40px';
 
   // Store state
   const sim = useSimStore((s) => s.sim);
@@ -42,9 +45,7 @@ export const SimulationHUD: React.FC = () => {
   const currentSopStepIndex = useSimStore((s) => s.currentSopStepIndex);
   const isLanceHeld = useSimStore((s) => s.isLanceHeld);
   const setIsLanceHeld = useSimStore((s) => s.setIsLanceHeld);
-  const returnLanceToRack = useSimStore((s) => s.returnLanceToRack);
   const heldTool = useSimStore((s) => s.heldTool);
-  const setHeldTool = useSimStore((s) => s.setHeldTool);
   const isShovelFilled = useSimStore((s) => s.isShovelFilled);
   const setCoagulantModalOpen = useSimStore((s) => s.setCoagulantModalOpen);
   const coagulantDoseKg = useSimStore((s) => s.coagulantDoseKg);
@@ -84,8 +85,6 @@ export const SimulationHUD: React.FC = () => {
   const jobOrder = useSimStore((s) => s.jobOrder);
   const setJobOrderModalOpen = useSimStore((s) => s.setJobOrderModalOpen);
   const setReportCardOpen = useSimStore((s) => s.setReportCardOpen);
-  const isSopPanelOpen = useSimStore((s) => s.isSopPanelOpen);
-  const setIsSopPanelOpen = useSimStore((s) => s.setIsSopPanelOpen);
   const waterPressureBar = useSimStore((s) => s.waterPressureBar);
   const potensioKw = useSimStore((s) => s.potensioKw);
   const activeHoverObject = useSimStore((s) => s.activeHoverObject);
@@ -106,11 +105,11 @@ export const SimulationHUD: React.FC = () => {
     (apdItems.boots ? 1 : 0);
 
   const missingApdList: string[] = [];
-  if (!apdItems.helmet) missingApdList.push('Helm');
-  if (!apdItems.mask) missingApdList.push('Masker');
-  if (!apdItems.apron) missingApdList.push('Wearpack');
-  if (!apdItems.gloves) missingApdList.push('Sarung Tangan');
-  if (!apdItems.boots) missingApdList.push('Sepatu Boot');
+  if (!apdItems.helmet) missingApdList.push(APD_GUIDES.helmet.shortLabel);
+  if (!apdItems.mask) missingApdList.push(APD_GUIDES.mask.shortLabel);
+  if (!apdItems.apron) missingApdList.push(APD_GUIDES.apron.shortLabel);
+  if (!apdItems.gloves) missingApdList.push(APD_GUIDES.gloves.shortLabel);
+  if (!apdItems.boots) missingApdList.push(APD_GUIDES.boots.shortLabel);
 
   // APD wear/removal status toast feedback
   const [apdToast, setApdToast] = useState<string | null>(null);
@@ -123,15 +122,25 @@ export const SimulationHUD: React.FC = () => {
     }
     let changedMsg = '';
     if (apdItems.helmet !== prev.helmet) {
-      changedMsg = apdItems.helmet ? 'Helm Proyek Kuning Dipakai' : 'Helm Kuning Dilepas & Disimpan ke Rak';
+      changedMsg = apdItems.helmet
+        ? `${APD_GUIDES.helmet.shortLabel} Dipakai`
+        : `${APD_GUIDES.helmet.shortLabel} Dilepas & Disimpan ke Rak`;
     } else if (apdItems.mask !== prev.mask) {
-      changedMsg = apdItems.mask ? 'Masker Respirator & Kacamata Dipakai' : 'Masker & Kacamata Dilepas & Disimpan ke Rak';
+      changedMsg = apdItems.mask
+        ? `${APD_GUIDES.mask.shortLabel} Dipakai`
+        : `${APD_GUIDES.mask.shortLabel} Dilepas & Disimpan ke Rak`;
     } else if (apdItems.apron !== prev.apron) {
-      changedMsg = apdItems.apron ? 'Baju Coverall Putih Dipakai' : 'Baju Coverall Dilepas & Disimpan ke Rak';
+      changedMsg = apdItems.apron
+        ? `${APD_GUIDES.apron.shortLabel} Dipakai`
+        : `${APD_GUIDES.apron.shortLabel} Dilepas & Disimpan ke Rak`;
     } else if (apdItems.gloves !== prev.gloves) {
-      changedMsg = apdItems.gloves ? 'Sarung Tangan Abu-Abu Dipakai' : 'Sarung Tangan Dilepas & Disimpan ke Rak';
+      changedMsg = apdItems.gloves
+        ? `${APD_GUIDES.gloves.shortLabel} Dipakai`
+        : `${APD_GUIDES.gloves.shortLabel} Dilepas & Disimpan ke Rak`;
     } else if (apdItems.boots !== prev.boots) {
-      changedMsg = apdItems.boots ? 'Sepatu Boot Kuning Dipakai' : 'Sepatu Boot Dilepas & Disimpan ke Rak';
+      changedMsg = apdItems.boots
+        ? `${APD_GUIDES.boots.shortLabel} Dipakai`
+        : `${APD_GUIDES.boots.shortLabel} Dilepas & Disimpan ke Rak`;
     }
     prevApdRef.current = apdItems;
 
@@ -238,7 +247,7 @@ export const SimulationHUD: React.FC = () => {
         flexDirection: 'column',
         justifyContent: 'space-between',
         padding: isMobile
-          ? 'max(4px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) 4px max(6px, env(safe-area-inset-left, 0px))'
+          ? 'max(4px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(6px, env(safe-area-inset-left, 0px))'
           : '16px',
         boxSizing: 'border-box',
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -301,7 +310,7 @@ export const SimulationHUD: React.FC = () => {
                   lineHeight: 1.15,
                 }}
               >
-                {isMobile ? 'TANUR INDUKSI 500KG' : 'TANUR INDUKSI 500 KG'}
+                {isShortLandscape ? 'TANUR 250KG' : isMobile ? 'TANUR INDUKSI 250KG' : 'TANUR INDUKSI 250 KG'}
               </div>
               {!isMobile && (
                 <div style={{ fontSize: '9.5px', color: '#94a3b8', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>
@@ -388,10 +397,101 @@ export const SimulationHUD: React.FC = () => {
                 borderRadius: '4px',
               }}
             >
-              TAHAP {currentSopStepIndex + 1}/{SOP_STEPS.length}
+              LANGKAH {currentSopStepIndex + 1}/{SOP_STEPS.length}
             </span>
             <span>{isMobile ? 'SOP' : 'Panduan'}</span>
           </button>
+
+          {isMobile && (
+            <>
+              {/* Mobile Top Bar Camera Preset Cycle */}
+              <button
+                type="button"
+                onClick={handleCycleCameraPreset}
+                style={{
+                  height: topBtnHeight,
+                  minHeight: topBtnHeight,
+                  background: 'rgba(30, 41, 59, 0.85)',
+                  border: '1.5px solid rgba(71, 85, 105, 0.7)',
+                  color: '#f8fafc',
+                  padding: topBtnPad,
+                  borderRadius: '7px',
+                  cursor: 'pointer',
+                  fontSize: topBtnFont,
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
+                title="Ganti Sudut Kamera Pabrik"
+              >
+                <span
+                  style={{
+                    fontSize: '9px',
+                    fontWeight: 800,
+                    background: '#334155',
+                    color: '#e2e8f0',
+                    padding: '1px 4px',
+                    borderRadius: '4px',
+                  }}
+                >
+                  KAMERA
+                </span>
+                <span>
+                  {cameraPreset === 'ppe-rack'
+                    ? 'APD'
+                    : cameraPreset === 'utility-panels'
+                    ? 'Utilitas'
+                    : cameraPreset === 'furnace'
+                    ? 'Tanur'
+                    : cameraPreset === 'cabinet'
+                    ? 'Panel'
+                    : cameraPreset === 'depot'
+                    ? 'Bahan'
+                    : cameraPreset === 'ladle'
+                    ? 'Ladel'
+                    : cameraPreset === 'control-box'
+                    ? 'Tilt'
+                    : cameraPreset === 'mold-gear'
+                    ? 'Cetakan'
+                    : 'Pabrik'}
+                </span>
+              </button>
+
+              {/* Mobile Top Bar APD K3 Quick Jump */}
+              <button
+                type="button"
+                onClick={() => {
+                  inductionAudio.resume();
+                  inductionAudio.playClick();
+                  setCameraPreset('ppe-rack');
+                }}
+                style={{
+                  height: topBtnHeight,
+                  minHeight: topBtnHeight,
+                  background: 'rgba(30, 41, 59, 0.85)',
+                  border: `1.5px solid ${isAllApdEquipped ? 'rgba(74, 222, 128, 0.65)' : 'rgba(245, 158, 11, 0.7)'}`,
+                  color: isAllApdEquipped ? '#4ade80' : '#fbbf24',
+                  padding: topBtnPad,
+                  borderRadius: '7px',
+                  cursor: 'pointer',
+                  fontSize: topBtnFont,
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
+                title="Arahkan Kamera ke Rak APD K3"
+              >
+                <span>APD</span>
+                <span>{equippedApdCount}/5</span>
+              </button>
+            </>
+          )}
 
           {/* 2. Performance Profile Toggle: Mode Ringan vs Mode Lengkap */}
           <button
@@ -562,6 +662,35 @@ export const SimulationHUD: React.FC = () => {
             />
             <span>Air: {waterPressureBar.toFixed(1)} Bar</span>
           </div>
+
+          {/* Mobile Compact Temperature & Furnace Charge Badge (replaces removed bottom bar) */}
+          {isMobile && (
+            <div
+              style={{
+                height: topBtnHeight,
+                minHeight: topBtnHeight,
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                color: '#cbd5e1',
+                padding: topBtnPad,
+                borderRadius: '7px',
+                fontSize: topBtnFont,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
+              }}
+              title="Suhu Tanur & Muatan Logam"
+            >
+              <strong style={{ color: tempColor }}>{Math.round(sim.temperatureC)}°C</strong>
+              <span style={{ color: '#64748b' }}>|</span>
+              <span style={{ color: furnaceChargedFraction <= 0 ? '#fbbf24' : '#38bdf8', fontWeight: 800 }}>
+                {furnaceChargedFraction <= 0 ? 'Kosong' : activeHeat ? activeHeat.targetGrade : selectedMaterial.name}
+              </span>
+            </div>
+          )}
 
           {/* 7. Telemetry / HUD Collapse Toggle Button */}
           <button
@@ -746,31 +875,6 @@ export const SimulationHUD: React.FC = () => {
               )}
             </div>
           </div>
-
-          {cameraPreset !== 'ppe-rack' && (
-            <button
-              onClick={() => {
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                setCameraPreset('ppe-rack');
-              }}
-              style={{
-                minHeight: isMobile ? '30px' : '34px',
-                padding: isMobile ? '3px 8px' : '6px 12px',
-                borderRadius: '6px',
-                background: '#facc15',
-                border: '1px solid #fef08a',
-                color: '#090d16',
-                fontSize: isMobile ? '9.5px' : '10.5px',
-                fontWeight: 900,
-                cursor: 'pointer',
-                flexShrink: 0,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              Ke Pojok APD
-            </button>
-          )}
         </div>
       )}
 
@@ -901,7 +1005,7 @@ export const SimulationHUD: React.FC = () => {
                     color: '#fef08a',
                   }}
                 >
-                  TAHAP {sopViolationAlert.missedStepNumber}/20 TERLEWAT
+                  LANGKAH {sopViolationAlert.missedStepNumber}/20 TERLEWAT
                 </span>
               </div>
               <div
@@ -928,43 +1032,10 @@ export const SimulationHUD: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => {
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                useSimStore.setState({
-                  isCabinetPanelModalOpen: false,
-                  isMeltingJobSheetOpen: false,
-                  isScrapSortingModalOpen: false,
-                  isSequentialChargingModalOpen: false,
-                  isInspectionModalOpen: false,
-                  isJobOrderModalOpen: false,
-                  isAparModalOpen: false,
-                  isCoagulantModalOpen: false,
-                  isHeatModalOpen: false,
-                  isSopMode: true,
-                  isSopPanelOpen: true,
-                  currentSopStepIndex: Math.max(0, sopViolationAlert.missedStepNumber - 1),
-                });
-                setCameraPreset(sopViolationAlert.targetPreset);
-                clearSopViolation();
-              }}
-              style={{
-                minHeight: isMobile ? '34px' : '38px',
-                padding: isMobile ? '5px 10px' : '6px 14px',
-                borderRadius: '7px',
-                background: '#facc15',
-                border: '1px solid #fef08a',
-                color: '#090d16',
-                fontSize: isMobile ? '10.5px' : '11.5px',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
-            >
-              Ke Lokasi Tahap {sopViolationAlert.missedStepNumber}
-            </button>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: isMobile ? '9.5px' : '10.5px', color: '#fef08a', fontWeight: 700 }}>
+              Berjalanlah secara manual menuju lokasi langkah yang belum diselesaikan sesuai panduan SOP.
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -973,18 +1044,19 @@ export const SimulationHUD: React.FC = () => {
                 clearSopViolation();
               }}
               style={{
-                minHeight: isMobile ? '34px' : '38px',
-                padding: isMobile ? '5px 10px' : '6px 12px',
+                minHeight: '44px',
+                padding: isMobile ? '6px 14px' : '8px 18px',
                 borderRadius: '7px',
-                background: 'rgba(15, 23, 42, 0.85)',
-                border: '1px solid #fca5a5',
+                background: '#0f172a',
+                border: '1.5px solid #fca5a5',
                 color: '#fecaca',
-                fontSize: isMobile ? '10.5px' : '11.5px',
+                fontSize: isMobile ? '11px' : '12px',
                 fontWeight: 800,
                 cursor: 'pointer',
+                flexShrink: 0,
               }}
             >
-              Tutup
+              Tutup Peringatan
             </button>
           </div>
         </div>
@@ -1104,18 +1176,18 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={isMobile ? {
             position: 'fixed',
-            bottom: isShortLandscape ? '52px' : '64px',
+            bottom: isShortLandscape ? 'calc(10px + env(safe-area-inset-bottom, 0px))' : '0px',
             left: isShortLandscape ? 'auto' : 0,
             right: isShortLandscape ? '8px' : 0,
             width: isShortLandscape ? 'min(480px, calc(100vw - 110px))' : '100%',
-            maxHeight: isShortLandscape ? 'calc(100dvh - 142px)' : '56dvh',
+            maxHeight: isShortLandscape ? 'calc(100dvh - 58px)' : '64dvh',
             zIndex: 120,
             borderRadius: isShortLandscape ? '12px' : '14px 14px 0 0',
             background: 'rgba(15, 23, 42, 0.96)',
             backdropFilter: 'none',
             border: '1px solid rgba(51, 65, 85, 0.8)',
             borderBottom: isShortLandscape ? '1px solid rgba(51, 65, 85, 0.8)' : 'none',
-            padding: isShortLandscape ? '10px 12px' : '12px 14px',
+            padding: isShortLandscape ? '10px 12px' : '12px 14px max(12px, env(safe-area-inset-bottom, 12px)) 14px',
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
@@ -1711,7 +1783,7 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={{
             position: 'absolute',
-            bottom: isMobile ? '82px' : '56px',
+            bottom: isMobile ? 'calc(18px + env(safe-area-inset-bottom, 0px))' : '56px',
             left: '50%',
             transform: 'translateX(-50%)',
             maxWidth: 'calc(100vw - 24px)',
@@ -1746,196 +1818,8 @@ export const SimulationHUD: React.FC = () => {
         </div>
       )}
 
-      {/* 3. BOTTOM NOTIFICATION & MOBILE NAVIGATION BAR */}
-      {isMobile ? (
-        <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '3px', width: '100%', maxWidth: '100%', marginTop: 'auto' }}>
-          {/* Compact Mobile Status Strip */}
-          {!isShortLandscape && (
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                background: 'rgba(15, 23, 42, 0.88)',
-                border: '1px solid rgba(51, 65, 85, 0.5)',
-                borderRadius: '6px',
-                padding: '2px 8px',
-                fontSize: '9.5px',
-                color: '#cbd5e1',
-              }}
-            >
-              <span>
-                Muatan:{' '}
-                <strong style={{ color: furnaceChargedFraction <= 0 ? '#fbbf24' : '#38bdf8' }}>
-                  {furnaceChargedFraction <= 0 ? 'KOSONG' : activeHeat ? activeHeat.targetGrade : selectedMaterial.name}
-                </strong>
-              </span>
-              <span>
-                Suhu: <strong style={{ color: '#fbbf24' }}>{Math.round(sim.temperatureC)}°C</strong> • {Math.round(sim.simTimeSeconds)}s
-              </span>
-            </div>
-          )}
-
-          {/* Compact Mobile Thumb Navigation Bar */}
-          <nav
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(5, 1fr)',
-              gap: '4px',
-              background: 'rgba(15, 23, 42, 0.96)',
-              backdropFilter: 'none',
-              border: '1px solid rgba(51, 65, 85, 0.7)',
-              borderRadius: '8px',
-              padding: '4px',
-              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.5)',
-            }}
-          >
-            {/* 1. SOP Toggle */}
-            <button
-              onClick={() => {
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                setIsSopPanelOpen(!isSopPanelOpen);
-              }}
-              style={{
-                minHeight: dockBtnMinH,
-                background: isSopPanelOpen ? 'rgba(2, 132, 199, 0.35)' : 'rgba(30, 41, 59, 0.7)',
-                border: `1px solid ${isSopPanelOpen ? '#38bdf8' : 'rgba(71, 85, 105, 0.5)'}`,
-                color: isSopPanelOpen ? '#38bdf8' : '#f8fafc',
-                borderRadius: '6px',
-                padding: '2px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                fontSize: '9.5px',
-                fontWeight: 700,
-              }}
-            >
-              <span>SOP</span>
-              <span style={{ fontSize: '8.5px', color: '#38bdf8' }}>{currentSopStepIndex + 1}/{SOP_STEPS.length}</span>
-            </button>
-
-            {/* 2. Telemetry Toggle */}
-            <button
-              onClick={() => {
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                setIsCollapsed(!isCollapsed);
-              }}
-              style={{
-                minHeight: dockBtnMinH,
-                background: !isCollapsed ? 'rgba(2, 132, 199, 0.35)' : 'rgba(30, 41, 59, 0.7)',
-                border: `1px solid ${!isCollapsed ? '#38bdf8' : 'rgba(71, 85, 105, 0.5)'}`,
-                color: !isCollapsed ? '#38bdf8' : '#f8fafc',
-                borderRadius: '6px',
-                padding: '2px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                fontSize: '9.5px',
-                fontWeight: 700,
-              }}
-            >
-              <span>DATA</span>
-              <span style={{ fontSize: '8.5px', color: '#fbbf24' }}>{potensioKw} kW</span>
-            </button>
-
-            {/* 3. Camera Preset Cycle */}
-            <button
-              onClick={handleCycleCameraPreset}
-              style={{
-                minHeight: dockBtnMinH,
-                background: 'rgba(30, 41, 59, 0.7)',
-                border: '1px solid rgba(71, 85, 105, 0.5)',
-                color: '#f8fafc',
-                borderRadius: '6px',
-                padding: '2px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                fontSize: '9.5px',
-                fontWeight: 700,
-              }}
-            >
-              <span>KAMERA</span>
-              <span style={{ fontSize: '8.5px', color: '#cbd5e1' }}>
-                {cameraPreset === 'overview' ? 'Pabrik' : cameraPreset === 'furnace' ? 'Tanur' : cameraPreset === 'cabinet' ? 'Panel' : cameraPreset === 'ladle' ? 'Ladel' : cameraPreset === 'control-box' ? 'Kemiringan' : 'Cetakan'}
-              </span>
-            </button>
-
-            {/* 4. APD Station Camera Zoom */}
-            <button
-              onClick={() => {
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                setCameraPreset('ppe-rack');
-              }}
-              style={{
-                minHeight: dockBtnMinH,
-                background: 'rgba(30, 41, 59, 0.7)',
-                border: '1px solid rgba(71, 85, 105, 0.5)',
-                color: '#f8fafc',
-                borderRadius: '6px',
-                padding: '2px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                fontSize: '9.5px',
-                fontWeight: 700,
-              }}
-              title="Arahkan Kamera ke Stasiun APD K3"
-            >
-              <span>APD K3</span>
-              <span
-                style={{
-                  fontSize: '8.5px',
-                  color:
-                    apdItems.helmet && apdItems.mask && apdItems.apron && apdItems.gloves && apdItems.boots
-                      ? '#4ade80'
-                      : '#f59e0b',
-                }}
-              >
-                {equippedApdCount}/5 Pas
-              </span>
-            </button>
-
-            {/* 5. Report Card */}
-            <button
-              onClick={() => {
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                setReportCardOpen(true);
-              }}
-              style={{
-                minHeight: dockBtnMinH,
-                background: 'rgba(30, 41, 59, 0.7)',
-                border: '1px solid rgba(71, 85, 105, 0.5)',
-                color: '#f8fafc',
-                borderRadius: '6px',
-                padding: '2px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                fontSize: '9.5px',
-                fontWeight: 700,
-              }}
-            >
-              <span>RAPOR</span>
-              <span style={{ fontSize: '8.5px', color: '#38bdf8' }}>Skor</span>
-            </button>
-          </nav>
-        </div>
-      ) : (
+      {/* 3. DESKTOP BOTTOM STATUS & CONTROLS BAR (Omitted on mobile to maximize 3D screen area) */}
+      {!isMobile && (
         <footer
           style={{
             display: 'flex',
@@ -1984,79 +1868,7 @@ export const SimulationHUD: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {isLanceHeld ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#38bdf8' }}>
-                <span>Termometer: <strong style={{ color: '#ef4444' }}>Klik Tombol Merah di Kanan</strong> untuk mencelupkan • <strong style={{ color: '#38bdf8' }}>Klik Hook 1</strong> untuk gantung</span>
-                <span>•</span>
-                <button
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    inductionAudio.resume();
-                    inductionAudio.playClick();
-                    setIsHoldingLanceDip(false);
-                    returnLanceToRack();
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    inductionAudio.resume();
-                    inductionAudio.playClick();
-                    setIsHoldingLanceDip(false);
-                    returnLanceToRack();
-                  }}
-                  style={{
-                    background: '#082f49',
-                    border: '2px solid #38bdf8',
-                    borderRadius: '8px',
-                    padding: '6px 12px',
-                    color: '#7dd3fc',
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
-                  }}
-                >
-                  <span>Gantung ke Rak (Hook 1)</span>
-                </button>
-                <button
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    inductionAudio.resume();
-                    inductionAudio.playClick();
-                    setIsHoldingLanceDip(false);
-                    setIsLanceHeld(false);
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    inductionAudio.resume();
-                    inductionAudio.playClick();
-                    setIsHoldingLanceDip(false);
-                    setIsLanceHeld(false);
-                  }}
-                  style={{
-                    background: '#1e293b',
-                    border: '2px solid #facc15',
-                    borderRadius: '8px',
-                    padding: '6px 12px',
-                    color: '#facc15',
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
-                  }}
-                >
-                  <span>[ESC]</span>
-                  <span>Taruh di Lantai</span>
-                </button>
-              </div>
-            ) : cameraMode === 'pov' ? (
+            {cameraMode === 'pov' ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span>Jalan: <strong style={{ color: '#38bdf8' }}>W A S D</strong></span>
                 <span>•</span>
@@ -2089,7 +1901,7 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={{
             position: 'fixed',
-            bottom: isMobile ? (isShortLandscape ? '62px' : '74px') : '44px',
+            bottom: isMobile ? 'calc(14px + env(safe-area-inset-bottom, 0px))' : '44px',
             right: isMobile ? '8px' : '32px',
             zIndex: 110,
             pointerEvents: 'auto',
@@ -2156,7 +1968,7 @@ export const SimulationHUD: React.FC = () => {
                 boxSizing: 'border-box',
               }}
             >
-              Daya masih {potensioKw} kW! Turunkan ke 35 kW (30-40 kW) di Kabinet agar Adegan 16 selesai.
+              Daya masih {potensioKw} kW! Turunkan ke 35 kW (30-40 kW) di Kabinet agar Langkah 16 selesai.
             </div>
           )}
 
@@ -2221,43 +2033,24 @@ export const SimulationHUD: React.FC = () => {
             <span>{isHoldingLanceDip || isLanceDipping ? 'MENCELUPKAN DI LOGAM CAIR...' : 'CELUPKAN / TAHAN (2 DETIK)'}</span>
           </button>
 
-          {/* Primary Return to Hanging Rack (Hook 1) Button */}
-          <button
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              inductionAudio.resume();
-              inductionAudio.playClick();
-              setIsHoldingLanceDip(false);
-              returnLanceToRack();
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              inductionAudio.resume();
-              inductionAudio.playClick();
-              setIsHoldingLanceDip(false);
-              returnLanceToRack();
-            }}
+          {/* Manual Hanging Hint on Pegboard Hook 1 */}
+          <div
             style={{
-              minHeight: isMobile ? '42px' : '46px',
               width: '100%',
-              padding: '9px 14px',
-              borderRadius: '10px',
-              background: 'linear-gradient(135deg, #0369a1 0%, #0f172a 100%)',
-              border: '2px solid #38bdf8',
+              background: '#1e293b',
+              border: '1px solid #38bdf8',
+              borderRadius: '8px',
+              padding: '6px 8px',
+              fontSize: isMobile ? '9.5px' : '10.5px',
+              fontWeight: 700,
               color: '#e0f2fe',
-              fontSize: isMobile ? '11.5px' : '12.5px',
-              fontWeight: 900,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
+              textAlign: 'center',
+              lineHeight: 1.35,
+              boxSizing: 'border-box',
             }}
           >
-            <span>GANTUNG KE RAK (HOOK 1)</span>
-          </button>
+            Gantung kembali secara manual: arahkan pandangan &amp; klik <strong>Hook 1 (1. TERMOMETER)</strong> pada rak gantungan perkakas.
+          </div>
 
           {/* Secondary Put Down on Floor / Deck Button */}
           <button
@@ -2277,11 +2070,11 @@ export const SimulationHUD: React.FC = () => {
               setIsLanceHeld(false);
             }}
             style={{
-              minHeight: isMobile ? '38px' : '42px',
+              minHeight: '44px',
               width: '100%',
               padding: '8px 14px',
               borderRadius: '10px',
-              background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+              background: '#1e293b',
               border: '1.5px solid #facc15',
               color: '#facc15',
               fontSize: isMobile ? '11px' : '12px',
@@ -2304,7 +2097,7 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={{
             position: 'fixed',
-            bottom: isMobile ? (isShortLandscape ? '62px' : '74px') : '44px',
+            bottom: isMobile ? 'calc(14px + env(safe-area-inset-bottom, 0px))' : '44px',
             right: isMobile ? '8px' : '32px',
             zIndex: 110,
             pointerEvents: 'auto',
@@ -2312,12 +2105,11 @@ export const SimulationHUD: React.FC = () => {
             flexDirection: 'column',
             alignItems: 'center',
             gap: isMobile ? '6px' : '10px',
-            background: 'rgba(15, 23, 42, 0.96)',
+            background: '#0f172a',
             border: '2px solid #f97316',
             borderRadius: isMobile ? '10px' : '14px',
             padding: isMobile ? '8px 10px' : '14px 16px',
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.75)',
-            backdropFilter: isMobile ? 'none' : 'blur(8px)',
             userSelect: 'none',
             width: isMobile ? '178px' : '245px',
             boxSizing: 'border-box',
@@ -2330,7 +2122,7 @@ export const SimulationHUD: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              borderBottom: '1px solid rgba(51, 65, 85, 0.7)',
+              borderBottom: '1px solid #334155',
               paddingBottom: '6px',
             }}
           >
@@ -2353,7 +2145,7 @@ export const SimulationHUD: React.FC = () => {
               width: '100%',
               padding: '8px 12px',
               borderRadius: '8px',
-              background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+              background: '#0369a1',
               border: '1px solid #38bdf8',
               color: '#ffffff',
               fontSize: '11.5px',
@@ -2365,7 +2157,6 @@ export const SimulationHUD: React.FC = () => {
               gap: '6px',
             }}
           >
-            <span>🥄</span>
             <span>{isShovelFilled ? 'UBAH TAKARAN (KG)' : 'AMBIL KOAGULAN (KG)'}</span>
           </button>
 
@@ -2382,10 +2173,10 @@ export const SimulationHUD: React.FC = () => {
               padding: '8px 12px',
               borderRadius: '8px',
               background: isShovelFilled
-                ? 'radial-gradient(circle, #ea580c 0%, #c2410c 100%)'
+                ? '#c2410c'
                 : slagCoagulantAdded
                 ? 'rgba(16, 185, 129, 0.25)'
-                : 'rgba(30, 41, 59, 0.6)',
+                : '#1e293b',
               border: `1.5px solid ${
                 isShovelFilled ? '#fb923c' : slagCoagulantAdded ? '#10b981' : '#475569'
               }`,
@@ -2404,37 +2195,28 @@ export const SimulationHUD: React.FC = () => {
               {isSlagSequenceActive
                 ? 'MENABURKAN DARI SEKOP...'
                 : slagCoagulantAdded && !isShovelFilled
-                ? '✓ KOAGULAN DITABUR (GANTI SEROKAN)'
+                ? '✓ KOAGULAN DITABUR (GANTUNG KE HOOK 2)'
                 : 'TABURKAN KE TANUR'}
             </span>
           </button>
 
-          <button
-            onClick={() => {
-              inductionAudio.resume();
-              inductionAudio.playClick();
-              setHeldTool('none');
-            }}
+          <div
             style={{
-              minHeight: '44px',
               width: '100%',
-              padding: '8px 12px',
+              background: '#1e293b',
+              border: '1px solid #f59e0b',
               borderRadius: '8px',
-              background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-              border: '1.5px solid #facc15',
-              color: '#facc15',
-              fontSize: '11.5px',
-              fontWeight: 900,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
+              padding: '6px 8px',
+              fontSize: isMobile ? '9.5px' : '10.5px',
+              fontWeight: 700,
+              color: '#fde68a',
+              textAlign: 'center',
+              lineHeight: 1.35,
+              boxSizing: 'border-box',
             }}
           >
-            <span>💾</span>
-            <span>SIMPAN SKOP</span>
-          </button>
+            Simpan manual: klik gantungan <strong>Hook 2 (2. SKOP KOAGULAN)</strong> pada rak perkakas.
+          </div>
         </div>
       )}
 
@@ -2443,7 +2225,7 @@ export const SimulationHUD: React.FC = () => {
         <div
           style={{
             position: 'fixed',
-            bottom: isMobile ? (isShortLandscape ? '62px' : '74px') : '44px',
+            bottom: isMobile ? 'calc(14px + env(safe-area-inset-bottom, 0px))' : '44px',
             right: isMobile ? '8px' : '32px',
             zIndex: 110,
             pointerEvents: 'auto',
@@ -2451,12 +2233,11 @@ export const SimulationHUD: React.FC = () => {
             flexDirection: 'column',
             alignItems: 'center',
             gap: isMobile ? '6px' : '10px',
-            background: 'rgba(15, 23, 42, 0.96)',
+            background: '#0f172a',
             border: '2px solid #10b981',
             borderRadius: isMobile ? '10px' : '14px',
             padding: isMobile ? '8px 10px' : '14px 16px',
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.75)',
-            backdropFilter: isMobile ? 'none' : 'blur(8px)',
             userSelect: 'none',
             width: isMobile ? '178px' : '245px',
             boxSizing: 'border-box',
@@ -2469,7 +2250,7 @@ export const SimulationHUD: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              borderBottom: '1px solid rgba(51, 65, 85, 0.7)',
+              borderBottom: '1px solid #334155',
               paddingBottom: '6px',
             }}
           >
@@ -2493,7 +2274,7 @@ export const SimulationHUD: React.FC = () => {
               width: '100%',
               padding: '8px 12px',
               borderRadius: '8px',
-              background: 'radial-gradient(circle, #059669 0%, #047857 100%)',
+              background: '#047857',
               border: '2px solid #34d399',
               color: '#ffffff',
               fontSize: '12px',
@@ -2505,7 +2286,6 @@ export const SimulationHUD: React.FC = () => {
               gap: '6px',
             }}
           >
-            <span>🧹</span>
             <span>
               {isSlagSequenceActive
                 ? 'MENYEROK TERAK KE POT...'
@@ -2515,32 +2295,23 @@ export const SimulationHUD: React.FC = () => {
             </span>
           </button>
 
-          <button
-            onClick={() => {
-              inductionAudio.resume();
-              inductionAudio.playClick();
-              setHeldTool('none');
-            }}
+          <div
             style={{
-              minHeight: '44px',
               width: '100%',
-              padding: '8px 12px',
+              background: '#1e293b',
+              border: '1px solid #10b981',
               borderRadius: '8px',
-              background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-              border: '1.5px solid #facc15',
-              color: '#facc15',
-              fontSize: '11.5px',
-              fontWeight: 900,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
+              padding: '6px 8px',
+              fontSize: isMobile ? '9.5px' : '10.5px',
+              fontWeight: 700,
+              color: '#a7f3d0',
+              textAlign: 'center',
+              lineHeight: 1.35,
+              boxSizing: 'border-box',
             }}
           >
-            <span>💾</span>
-            <span>SIMPAN SEROKAN</span>
-          </button>
+            Simpan manual: klik gantungan <strong>Hook 3 (3. SEROKAN TERAK)</strong> pada rak perkakas.
+          </div>
         </div>
       )}
 
@@ -2550,12 +2321,16 @@ export const SimulationHUD: React.FC = () => {
       <HeldCraneRemoteHUD />
       {/* Floating GW-IF Cabinet Control Niche Panel Modal */}
       <CabinetControlModal />
+      {/* Floating White Hydraulic Tilt Control Box Modal */}
+      <TiltControlModal />
       {/* Heat Formulation & Charge Sheet Modal */}
       <HeatChargeModal />
       {/* Interactive SOP Guide & Mission Task Panel */}
       <SOPGuidePanel />
 
-      {/* Storyboard 21-Scene Practicum Modals */}
+      {/* Storyboard 20-Scene Practicum Modals & 3D-Anchored Guide Callouts */}
+      <ApdGuideCallout />
+      <ObjectGuideCallout />
       <JobOrderModal />
       <PPEModal />
       <InspectionModal />

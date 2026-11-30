@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback } from 'react';
+import React, { Suspense, useCallback, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { MainScene } from './scene/MainScene';
 import { CanvasLoader } from './scene/CanvasLoader';
@@ -19,10 +19,27 @@ export const App: React.FC = () => {
   const performanceProfile = useSimStore((s) => s.performanceProfile);
   const isLite = performanceProfile === 'lite';
   const { isMobile } = useViewportProfile();
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
 
   // Resume Web Audio upon first canvas interaction
-  const handleCanvasInteraction = useCallback(() => {
+  const handleCanvasInteraction = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     inductionAudio.resume();
+    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+  }, []);
+
+  const handleCanvasPointerMissed = useCallback((e: MouseEvent) => {
+    const down = pointerDownPosRef.current;
+    pointerDownPosRef.current = null;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+      return;
+    }
+    const state = useSimStore.getState();
+    if (state.selectedApdPreview) {
+      state.clearApdPreview();
+    }
+    if (state.selectedObjectGuide) {
+      state.clearObjectGuide();
+    }
   }, []);
 
   const bgColor = isLite ? '#0b0f19' : '#070b14';
@@ -34,10 +51,10 @@ export const App: React.FC = () => {
   return (
     <div
       style={{
-        position: 'relative',
-        width: '100vw',
-        height: '100dvh', // Modern dvh avoids mobile address bar clipping
-        minHeight: '100vh',
+        position: 'fixed',
+        inset: 0,
+        width: '100%',
+        height: '100%',
         overflow: 'hidden',
         backgroundColor: bgColor,
         userSelect: 'none',
@@ -48,6 +65,7 @@ export const App: React.FC = () => {
       <Canvas
         camera={{ position: [0.0, 1.68, 5.2], fov: 46 }}
         dpr={targetDpr}
+        onPointerMissed={handleCanvasPointerMissed}
         gl={{
           antialias: !isMobile && !isLite,
           powerPreference: 'high-performance',
@@ -55,7 +73,7 @@ export const App: React.FC = () => {
           depth: true,
           alpha: false,
         }}
-        style={{ width: '100%', height: '100%' }}
+        style={{ display: 'block', width: '100%', height: '100%' }}
       >
         <color attach="background" args={[bgColor]} />
 

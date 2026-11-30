@@ -48,23 +48,31 @@ export const MetalLiquid: React.FC<MetalLiquidProps> = ({ position = [0, 0, 0] }
     // Matches exact physics in useSimStore: full charge pours at ~30°, half at ~45°, dregs at 65°-75°
     const reqTiltDeg = 30.0 + (1.0 - Math.pow(Math.max(0, remainingMassFrac), 0.6)) * 45.0;
     const climb = Math.min(1.0, tiltAngle / Math.max(1.0, reqTiltDeg));
-
-    // Semi-minor radius (X axis) and elliptical semi-major axis (along tilt slope)
-    // Clamped strictly inside inner refractory crucible wall (rInner <= 0.25m) so liquid NEVER pokes outside the furnace shell when tilted!
-    const rx = Math.min(0.24, 0.22 * (0.48 + remainingFraction * 0.52));
-    const maxRy = 0.245;
-    const ry = Math.min(maxRy, rx / Math.max(0.65, cosT));
+    const tiltBlend = THREE.MathUtils.clamp(tiltAngle / 18.0, 0.0, 1.0);
 
     // 1. Counter-rotation: Liquid surface stays strictly HORIZONTAL under gravity in world space
     meshRef.current.rotation.x = -Math.PI / 2 - tiltRad;
 
-    // 2. Liquid meniscus center inside the crucible cavity (never exceeds crucible inner radius or bottom floor):
-    const yUpright = position[1] - 0.28 + remainingFraction * 0.50;
-    const yNotch = 0.36; // Inside upper crucible mouth near pouring notch
+    // 2. Calibrated 250 kg full-capacity crucible bath height:
+    // Crucible inner lining spans y = -0.44m (floor) to +0.425m (refractory collar mouth).
+    // At full 250 kg melt (remainingFraction = 1.0), upright bath sits at y = +0.29m (~84% full without overflowing).
+    const yUpright = position[1] - 0.34 + remainingFraction * 0.67;
+    const yNotch = 0.37; // Inside upper crucible mouth near pouring notch
     const zNotch = 0.14; // Shifted forward inside crucible cavity without piercing outer shell
 
     const zCenter = THREE.MathUtils.clamp(climb * zNotch + sinT * 0.04, -0.08, 0.16);
-    const yCenter = THREE.MathUtils.clamp((1.0 - climb) * yUpright + climb * yNotch, -0.28, 0.38);
+    const yCenter = THREE.MathUtils.clamp((1.0 - climb) * yUpright + climb * yNotch, -0.38, 0.39);
+
+    // Conical inner crucible wall radius at current liquid elevation (rBotInner = 0.195m -> rTopInner = 0.312m)
+    const wallFrac = THREE.MathUtils.clamp((yCenter - (position[1] - 0.44)) / 0.92, 0.0, 1.0);
+    const innerWallRadiusAtY = 0.192 + wallFrac * (0.306 - 0.192);
+
+    // Upright meniscus hugs the inner refractory wall cleanly; during tilt, clamp radius so ellipse never pierces outer shell
+    const uprightRx = innerWallRadiusAtY;
+    const tiltedSafeRx = Math.min(0.242, innerWallRadiusAtY);
+    const rx = THREE.MathUtils.lerp(uprightRx, tiltedSafeRx, tiltBlend);
+    const maxRy = THREE.MathUtils.lerp(uprightRx, 0.248, tiltBlend);
+    const ry = Math.min(maxRy, rx / Math.max(0.68, cosT));
 
     meshRef.current.position.set(position[0], yCenter, zCenter);
 

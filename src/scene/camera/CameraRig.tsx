@@ -34,20 +34,20 @@ const PRESET_CONFIGS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.V
     target: new THREE.Vector3(2.40, 1.34, 0.86),
   },
   'mold-ingot': {
-    pos: new THREE.Vector3(5.6, 1.68, -3.6),
-    target: new THREE.Vector3(7.8, 0.5, -3.6),
+    pos: new THREE.Vector3(2.2, 1.68, 2.55),
+    target: new THREE.Vector3(2.2, 0.48, 4.8),
   },
   'mold-valve': {
-    pos: new THREE.Vector3(5.6, 1.68, 0.0),
-    target: new THREE.Vector3(7.8, 0.5, 0.0),
+    pos: new THREE.Vector3(2.2, 1.68, 2.55),
+    target: new THREE.Vector3(2.2, 0.48, 4.8),
   },
   'mold-gear': {
-    pos: new THREE.Vector3(5.6, 1.68, 3.6),
-    target: new THREE.Vector3(7.8, 0.5, 3.6),
+    pos: new THREE.Vector3(2.2, 1.68, 2.55),
+    target: new THREE.Vector3(2.2, 0.48, 4.8),
   },
   'mold-propeller': {
-    pos: new THREE.Vector3(5.6, 1.68, 7.2),
-    target: new THREE.Vector3(7.8, 0.5, 7.2),
+    pos: new THREE.Vector3(2.2, 1.68, 2.55),
+    target: new THREE.Vector3(2.2, 0.48, 4.8),
   },
   depot: {
     pos: new THREE.Vector3(-6.8, 1.68, 1.4),
@@ -97,12 +97,8 @@ const MACHINE_OBSTACLES = [
   { minX: -12.05, maxX: -11.20, minZ: -10.40, maxZ: -9.00, minElev: 0, maxElev: 1.5 },
   // Bunker 01, 02, 03 physical dividing partitions (x: -11.95 to -9.0, z: -7.0 to -1.0)
   { minX: -11.95, maxX: -8.95, minZ: -7.20, maxZ: -1.00, minElev: 0, maxElev: 2.0 },
-  // Linear Right Casting Bay Molds (along X = 7.8 from Z = -7.2 to +7.2)
-  { minX: 6.6, maxX: 9.2, minZ: -8.2, maxZ: -6.2, minElev: 0, maxElev: 1.5 }, // auxiliary ingot chill station
-  { minX: 6.6, maxX: 9.2, minZ: -4.6, maxZ: -2.6, minElev: 0, maxElev: 1.5 }, // mold-ingot
-  { minX: 6.6, maxX: 9.2, minZ: -1.0, maxZ: 1.0, minElev: 0, maxElev: 1.5 },  // mold-valve
-  { minX: 6.6, maxX: 9.2, minZ: 2.6, maxZ: 4.6, minElev: 0, maxElev: 1.5 },   // mold-gear
-  { minX: 6.6, maxX: 9.2, minZ: 6.2, maxZ: 8.2, minElev: 0, maxElev: 1.5 },   // mold-propeller
+  // Front-Right Casting Bay: Single Sand Mold [2.2, 0, 4.8] + Pig Mold [3.7, 0, 4.8]
+  { minX: 1.15, maxX: 4.25, minZ: 3.85, maxZ: 5.75, minElev: 0, maxElev: 1.5 },
   // Underneath platform legs / deck substructure (cannot walk under deck if on floor)
   { minX: -1.65, maxX: 1.45, minZ: -1.85, maxZ: -0.90, minElev: 0, maxElev: 2.8 },
   // Platform perimeter guard rails (prevent stepping off edge when on elevated deck)

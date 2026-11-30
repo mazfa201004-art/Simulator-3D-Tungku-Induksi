@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
@@ -33,17 +33,49 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
 
   const panelBreakerOn = useSimStore((s) => s.panelBreakerOn);
   const setPanelBreaker = useSimStore((s) => s.setPanelBreaker);
+  const selectedObjectGuide = useSimStore((s) => s.selectedObjectGuide);
 
   const setActiveHoverObject = useSimStore((s) => s.setActiveHoverObject);
 
   const [hoveredBox, setHoveredBox] = useState<'tower' | 'pump' | 'breaker' | null>(null);
+
+  const towerBoxRef = useRef<THREE.Group>(null);
+  const pumpBoxRef = useRef<THREE.Group>(null);
+  const breakerBoxRef = useRef<THREE.Group>(null);
+  const projVec = useMemo(() => new THREE.Vector3(), []);
+  const lastAnchorRef = useRef<{ x: number; y: number; visible: boolean }>({
+    x: -999,
+    y: -999,
+    visible: false,
+  });
 
   const towerLeverRef = useRef<THREE.Group>(null);
   const pumpLeverRef = useRef<THREE.Group>(null);
   const breakerLeverRef = useRef<THREE.Group>(null);
   const gaugeNeedleRef = useRef<THREE.Group>(null);
 
-  useFrame((_, delta) => {
+  useFrame((rootState, delta) => {
+    const { selectedObjectGuide: activeGuide, setObjectGuideAnchor } = useSimStore.getState();
+    const targetBox =
+      activeGuide === 'cooling-tower-switch'
+        ? towerBoxRef.current
+        : activeGuide === 'cooling-pump-switch'
+        ? pumpBoxRef.current
+        : activeGuide === 'panel-breaker'
+        ? breakerBoxRef.current
+        : null;
+    if (targetBox) {
+      targetBox.getWorldPosition(projVec);
+      projVec.project(rootState.camera);
+      const isVisible = projVec.z >= -1 && projVec.z <= 1;
+      const sx = Math.round(((projVec.x + 1) * 0.5) * rootState.size.width);
+      const sy = Math.round(((-projVec.y + 1) * 0.5) * rootState.size.height);
+      const prev = lastAnchorRef.current;
+      if (prev.visible !== isVisible || Math.abs(prev.x - sx) > 2 || Math.abs(prev.y - sy) > 2) {
+        lastAnchorRef.current = { x: sx, y: sy, visible: isVisible };
+        setObjectGuideAnchor({ x: sx, y: sy, visible: isVisible });
+      }
+    }
     const safeDelta = Math.min(Math.max(delta, 0), 0.05);
     const leverAlpha = 1 - Math.exp(-10 * safeDelta);
 
@@ -135,19 +167,29 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
       {/* Jarak aman ~1.05m dari tepi kanan Rak APD (X = -10.15m)                   */}
       {/* ========================================================================= */}
       <group
+        ref={towerBoxRef}
         position={[-8.85, 1.38, 0]}
         onClick={(e) => {
           e.stopPropagation();
           inductionAudio.resume();
+          const st = useSimStore.getState();
+          if (st.selectedObjectGuide !== 'cooling-tower-switch') {
+            inductionAudio.playClick();
+            st.selectObjectGuide('cooling-tower-switch');
+            return;
+          }
+          st.clearObjectGuide();
           setCoolingTowerSwitch(!coolingTowerSwitchOn);
         }}
         onPointerOver={(e) =>
           handleHover(
             e,
             'tower',
-            coolingTowerSwitchOn
-              ? 'Box Tuas Saklar Cooling Tower [ON] (Klik untuk Turunkan Tuas ke OFF)'
-              : 'Box Tuas Saklar Cooling Tower [OFF] (Klik untuk Naikkan Tuas ke ON)'
+            selectedObjectGuide === 'cooling-tower-switch'
+              ? `Box Tuas Saklar Cooling Tower (Klik Sekali Lagi untuk ${coolingTowerSwitchOn ? 'OFF' : 'ON'})`
+              : coolingTowerSwitchOn
+              ? 'Box Tuas Saklar Cooling Tower [ON] (Klik untuk Cara & Ketentuan / OFF)'
+              : 'Box Tuas Saklar Cooling Tower [OFF] (Klik untuk Cara & Ketentuan / ON)'
           )
         }
         onPointerOut={(e) => handleHover(e, null, null)}
@@ -203,7 +245,7 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
           anchorX="center"
           anchorY="middle"
         >
-          ADEGAN 2.2 • TUAS UTAMA
+          LANGKAH 6 • TUAS UTAMA
         </Text>
 
         {/* Status Pilot Lamp (Green ON / Red OFF) */}
@@ -300,19 +342,29 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
       {/* Sesuai Adegan 2.3 & Adegan 6.5 (Pompa Tetap Hidup ±5 Jam Saat Shutdown)   */}
       {/* ========================================================================= */}
       <group
+        ref={pumpBoxRef}
         position={[-7.85, 1.38, 0]}
         onClick={(e) => {
           e.stopPropagation();
           inductionAudio.resume();
+          const st = useSimStore.getState();
+          if (st.selectedObjectGuide !== 'cooling-pump-switch') {
+            inductionAudio.playClick();
+            st.selectObjectGuide('cooling-pump-switch');
+            return;
+          }
+          st.clearObjectGuide();
           setCoolingPumpSwitch(!coolingPumpSwitchOn);
         }}
         onPointerOver={(e) =>
           handleHover(
             e,
             'pump',
-            coolingPumpSwitchOn
-              ? `Box Tuas Pompa Cooling [ON • ${waterPressureBar.toFixed(1)} Bar] (Klik untuk Turunkan Tuas)`
-              : 'Box Tuas Saklar Pompa Sistem Cooling & Manometer Air (Klik untuk Naikkan Tuas)'
+            selectedObjectGuide === 'cooling-pump-switch'
+              ? `Box Tuas Pompa Cooling (Klik Sekali Lagi untuk ${coolingPumpSwitchOn ? 'OFF' : 'ON'})`
+              : coolingPumpSwitchOn
+              ? `Box Tuas Pompa Cooling [ON • ${waterPressureBar.toFixed(1)} Bar] (Klik untuk Cara & Ketentuan / OFF)`
+              : 'Box Tuas Saklar Pompa Sistem Cooling & Manometer Air (Klik untuk Cara & Ketentuan / ON)'
           )
         }
         onPointerOut={(e) => handleHover(e, null, null)}
@@ -426,7 +478,7 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
           anchorX="center"
           anchorY="middle"
         >
-          ADEGAN 2.3 &amp; 6.5 (WAJIB &gt;= 2.5 BAR)
+          LANGKAH 7 &amp; 20 (WAJIB &gt;= 2.5 BAR)
         </Text>
 
         {/* Status Pilot Lamp */}
@@ -520,19 +572,29 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
       {/* Sesuai Adegan 2.1 & Adegan 6.4 (MCCB Breaker Utama)                       */}
       {/* ========================================================================= */}
       <group
+        ref={breakerBoxRef}
         position={[-6.85, 1.38, 0]}
         onClick={(e) => {
           e.stopPropagation();
           inductionAudio.resume();
+          const st = useSimStore.getState();
+          if (st.selectedObjectGuide !== 'panel-breaker') {
+            inductionAudio.playClick();
+            st.selectObjectGuide('panel-breaker');
+            return;
+          }
+          st.clearObjectGuide();
           setPanelBreaker(!panelBreakerOn);
         }}
         onPointerOver={(e) =>
           handleHover(
             e,
             'breaker',
-            panelBreakerOn
-              ? 'Panel Breaker Listrik Utama 380V [ON] (Klik untuk Matikan Breaker)'
-              : 'Panel Breaker Listrik Utama 380V [OFF] (Klik untuk Naikkan Tuas MCCB)'
+            selectedObjectGuide === 'panel-breaker'
+              ? `Panel Breaker Listrik Utama 380V (Klik Sekali Lagi untuk ${panelBreakerOn ? 'OFF' : 'ON'})`
+              : panelBreakerOn
+              ? 'Panel Breaker Listrik Utama 380V [ON] (Klik untuk Cara & Ketentuan / OFF)'
+              : 'Panel Breaker Listrik Utama 380V [OFF] (Klik untuk Cara & Ketentuan / ON)'
           )
         }
         onPointerOut={(e) => handleHover(e, null, null)}
@@ -588,7 +650,7 @@ export const WallUtilitySwitchBoxes: React.FC<WallUtilitySwitchBoxesProps> = ({
           anchorX="center"
           anchorY="middle"
         >
-          ADEGAN 2.1 • MCCB 380V 3-FASA
+          LANGKAH 5 • MCCB 380V 3-FASA
         </Text>
 
         {/* 3-Phase R - S - T Pilot Lamps (Red, Yellow, Green) */}

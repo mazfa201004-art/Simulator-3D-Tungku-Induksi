@@ -89,10 +89,10 @@ const GUIDE_SLIDES: GuideSlide[] = [
     visualCaption: 'Ilustrasi peragaan: bar tombol kontrol utama di sisi paling atas layar simulasi.',
     items: [
       {
-        label: 'TAHAP X/20 • Panduan Praktikum',
+        label: 'LANGKAH X/20 • Panduan Praktikum',
         accentColor: '#34d399',
         description:
-          'Membuka atau menyembunyikan daftar 20 tahap praktikum SOP lengkap dengan status selesai dan petunjuk lokasi objek 3D.',
+          'Membuka atau menyembunyikan daftar 20 langkah praktikum SOP lengkap dengan status selesai dan petunjuk lokasi objek 3D.',
       },
       {
         label: 'GRAFIS (Ringan HP / Lengkap)',

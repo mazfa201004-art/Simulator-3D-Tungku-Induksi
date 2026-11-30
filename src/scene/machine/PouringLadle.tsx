@@ -56,6 +56,33 @@ const SPOUT_OUTER_GEO = createFlaredSpoutGeometry(false);
 const SPOUT_INNER_GEO = createFlaredSpoutGeometry(true);
 
 /**
+ * Creates a molten metal ribbon inside the flared pouring spout channel so the liquid
+ * inside the ladle visually flows up the spout floor and joins seamlessly with the
+ * vertical falling stream at the exact beak lip (y = 0.371, z = 0.442 in bucket coordinates).
+ */
+function createSpoutLiquidRibbonGeometry() {
+  const geo = new THREE.BufferGeometry();
+  const rL = [-0.036, 0.226, 0.340];
+  const rR = [ 0.036, 0.226, 0.340];
+  const mL = [-0.044, 0.305, 0.396];
+  const mR = [ 0.044, 0.305, 0.396];
+  const tL = [-0.022, 0.371, 0.442];
+  const tR = [ 0.022, 0.371, 0.442];
+
+  const positions = new Float32Array([
+    ...rL, ...rR, ...mR,
+    ...rL, ...mR, ...mL,
+    ...mL, ...mR, ...tR,
+    ...mL, ...tR, ...tL,
+  ]);
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const SPOUT_LIQUID_RIBBON_GEO = createSpoutLiquidRibbonGeometry();
+
+/**
  * Metal transfer and pouring ladle assembly with tilt controls.
  */
 export const PouringLadle: React.FC<PouringLadleProps> = ({
@@ -67,6 +94,7 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
   const rootGroupRef = useRef<THREE.Group>(null);
   const liquidMeshRef = useRef<THREE.Mesh>(null);
   const liquidMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const spoutFlowRef = useRef<THREE.Mesh>(null);
   const fumeRef = useRef<THREE.Mesh>(null);
   const ladleStreamRef = useRef<THREE.Mesh>(null);
   const tiltingBucketRef = useRef<THREE.Group>(null);
@@ -218,16 +246,37 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
     const currentTiltDeg = (currentTilt * 180) / Math.PI;
     const isPouringFromLadle = currentTiltDeg >= 26 && currentFilled > 0.002;
 
+    if (liquidMeshRef.current && currentFilled > 0.005) {
+      // Counter-rotate internal liquid surface so it stays horizontal under gravity and climbs into the spout throat
+      liquidMeshRef.current.rotation.x = -Math.PI / 2 - currentTilt;
+      const pourClimb = THREE.MathUtils.clamp(currentTiltDeg / 32.0, 0.0, 1.0);
+      const baseY = -0.30 + currentFilled * 0.58;
+      liquidMeshRef.current.position.y = THREE.MathUtils.lerp(baseY, Math.max(baseY, 0.21), pourClimb);
+      liquidMeshRef.current.position.z = pourClimb * 0.055;
+      const baseR = radiusBottom + (radiusTop - radiusBottom) * currentFilled - 0.036;
+      const rScaleX = Math.min(0.96, baseR / (radiusTop - 0.038));
+      const rScaleZ = Math.min(0.98, rScaleX / Math.max(0.76, Math.cos(currentTilt)));
+      liquidMeshRef.current.scale.set(rScaleX, rScaleZ, 1);
+    }
+
+    if (spoutFlowRef.current) {
+      spoutFlowRef.current.visible = isPouringFromLadle;
+    }
+
     if (ladleStreamRef.current) {
       if (isPouringFromLadle) {
         ladleStreamRef.current.visible = true;
 
-        // Dynamic spout lip position relative to ladle base:
-        // Spout beak lip in bucket coordinates is at y = 0.375, z = 0.445
+        // Exact spout beak lip position relative to trunnion pivot:
+        // Child bucket group is offset by (ladleHeight / 2 - trunnionY) = (0.35 - 0.44) = -0.09m!
+        // Inside that child group, the spout lip sits at y = 0.371m, z = 0.442m,
+        // so relative to the trunnion rotation axis: yRel = 0.371 - 0.09 = 0.281m, zRel = 0.442m.
         const cosT = Math.cos(currentTilt);
         const sinT = Math.sin(currentTilt);
-        const lipLocalY = trunnionY + 0.375 * cosT - 0.445 * sinT;
-        const lipLocalZ = 0.375 * sinT + 0.445 * cosT;
+        const yRelFromPivot = 0.371 + (ladleHeight / 2 - trunnionY);
+        const zRelFromPivot = 0.440;
+        const lipLocalY = trunnionY + yRelFromPivot * cosT - zRelFromPivot * sinT;
+        const lipLocalZ = yRelFromPivot * sinT + zRelFromPivot * cosT;
 
         const posX = ladlePosRef?.current ? ladlePosRef.current.x : position[0];
         const posY = ladlePosRef?.current ? ladlePosRef.current.y : position[1];
@@ -235,15 +284,14 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
 
         const worldX = posX;
         const worldZ = posZ + lipLocalZ;
-        const worldLipY = posY + suspensionElevation + lipLocalY;
 
         // Standardized mold targets:
-        // 1. Single Sand Mold at [7.8, 0, 0] (Top flask surface ~0.58m, radius 2.2m covers cawan tuang & riser)
-        // 2. Pig Mold at [7.8, 0, 1.2]
+        // 1. Single Sand Mold at [2.2, 0, 4.8] (Top flask surface ~0.58m, radius 2.0m covers cawan tuang & riser)
+        // 2. Pig Mold at [3.7, 0, 4.8] (beside main sand mold)
         // 3. Fallback floor ingot mold at [0.0, 0.45, 0.96]
         const MOLD_TARGETS = [
-          { type: 'single' as const, x: 7.8, z: 0.0, topY: 0.58, radius: 2.2 },
-          { type: 'pig' as const, x: 7.8, z: 1.2, topY: 0.25, radius: 1.1 },
+          { type: 'single' as const, x: 2.2, z: 4.8, topY: 0.58, radius: 2.0 },
+          { type: 'pig' as const, x: 3.7, z: 4.8, topY: 0.25, radius: 1.1 },
           { type: 'ingot' as const, x: 0.0, z: 0.96, topY: 0.45, radius: 1.4 },
         ];
 
@@ -252,10 +300,12 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
         );
 
         const targetWorldY = activeMold ? activeMold.topY : 0.005;
-        const streamLength = Math.max(0.12, worldLipY - targetWorldY);
+        // Slight +0.012m overlap into the spout lip ensures a 100% seamless joint with zero gap at any tilt angle
+        const topStreamY = lipLocalY + 0.012;
+        const streamLength = Math.max(0.12, (posY + suspensionElevation + topStreamY) - targetWorldY);
 
         // Position vertical stream cylinder pointing straight down with gravity (-Y)
-        ladleStreamRef.current.position.set(0, lipLocalY - streamLength / 2, lipLocalZ);
+        ladleStreamRef.current.position.set(0, topStreamY - streamLength / 2, lipLocalZ);
         ladleStreamRef.current.scale.set(1, streamLength, 1);
 
         // Transfer molten metal into mold (~3-4s realistic continuous fill, scaled by ladle tilt angle)
@@ -1080,6 +1130,18 @@ export const PouringLadle: React.FC<PouringLadleProps> = ({
               <mesh position={[0.0825, 0.3625, 0.408]} rotation={[1.245, 0, 0]}>
                 <cylinderGeometry args={[0.006, 0.006, 0.078, 16]} />
                 <meshStandardMaterial {...steelMat} />
+              </mesh>
+
+              {/* Glowing Molten Liquid Ribbon Inside Spout Chute (Connects Pool to Beak Lip) */}
+              <mesh ref={spoutFlowRef} geometry={SPOUT_LIQUID_RIBBON_GEO} visible={false}>
+                <meshStandardMaterial
+                  color="#ff7a00"
+                  emissive="#ff4400"
+                  emissiveIntensity={2.5}
+                  metalness={0.8}
+                  roughness={0.15}
+                  side={THREE.DoubleSide}
+                />
               </mesh>
             </group>
 

@@ -57,12 +57,17 @@ export const SlagCoagulantVisualSequence: React.FC = () => {
     const t = Math.min(slagSequenceStep === 'skimming' ? skimDuration : 1.25, stepTimeRef.current);
     const progress = t / (slagSequenceStep === 'skimming' ? skimDuration : 1.25);
 
+    // Dynamic bath surface Y matching calibrated 250 kg MetalLiquid meniscus
+    const stNow = useSimStore.getState();
+    const remFrac = Math.min(1.0, Math.max(0, stNow.furnaceMetalMassKg / 250.0)) * stNow.sim.meltFraction;
+    const bathSurfaceY = Math.max(0.18, -0.38 + remFrac * 0.67 + 0.008);
+
     // 1. Falling Drosan Powder Particles in Crucible Mouth (Thrown from Held Shovel)
     if (powderDropGroupRef.current) {
       if (slagSequenceStep === 'powder') {
         powderDropGroupRef.current.visible = true;
-        const dropY = THREE.MathUtils.lerp(0.46, 0.22, progress);
-        const spread = THREE.MathUtils.lerp(0.45, 1.05, progress);
+        const dropY = THREE.MathUtils.lerp(0.48, bathSurfaceY, progress);
+        const spread = THREE.MathUtils.lerp(0.50, 1.18, progress);
         powderDropGroupRef.current.position.set(0, dropY, 0);
         powderDropGroupRef.current.scale.set(spread, 1.0, spread);
       } else {
@@ -74,21 +79,21 @@ export const SlagCoagulantVisualSequence: React.FC = () => {
     if (crustGroupRef.current) {
       if (slagSequenceStep === 'powder') {
         crustGroupRef.current.visible = true;
-        const pScale = THREE.MathUtils.lerp(0.05, 0.45, progress);
+        const pScale = THREE.MathUtils.lerp(0.08, 0.55, progress);
         crustGroupRef.current.scale.set(pScale, 1.0, pScale);
-        crustGroupRef.current.position.set(0, 0.22, 0);
+        crustGroupRef.current.position.set(0, bathSurfaceY, 0);
       } else if (slagSequenceStep === 'crusting' || (slagCoagulantAdded && !isDeslagged && slagSequenceStep !== 'skimming')) {
         crustGroupRef.current.visible = true;
-        const scale = THREE.MathUtils.lerp(0.45, 1.0, Math.min(1.0, progress * 1.3));
+        const scale = THREE.MathUtils.lerp(0.55, 1.18, Math.min(1.0, progress * 1.3));
         crustGroupRef.current.scale.set(scale, 1.0, scale);
-        crustGroupRef.current.position.set(0, 0.22, 0);
+        crustGroupRef.current.position.set(0, bathSurfaceY, 0);
       } else if (slagSequenceStep === 'skimming') {
         // Crust gets scooped up from crucible during first 40% (transferred onto handheld rake blade)
         if (progress < 0.42) {
           crustGroupRef.current.visible = true;
           const scoopFrac = progress / 0.42;
-          const liftY = THREE.MathUtils.lerp(0.22, 0.36, scoopFrac);
-          const dragScale = THREE.MathUtils.lerp(1.0, 0.15, scoopFrac);
+          const liftY = THREE.MathUtils.lerp(bathSurfaceY, bathSurfaceY + 0.14, scoopFrac);
+          const dragScale = THREE.MathUtils.lerp(1.18, 0.15, scoopFrac);
           crustGroupRef.current.position.set(scoopFrac * 0.08, liftY, scoopFrac * 0.06);
           crustGroupRef.current.scale.set(dragScale, 1.0, dragScale);
         } else {

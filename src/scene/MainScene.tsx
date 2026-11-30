@@ -21,8 +21,10 @@ import { CraneRemoteStation } from './props/CraneRemoteStation';
 import { HeatHaze } from './fx/HeatHaze';
 import { CameraRig } from './camera/CameraRig';
 import { Effects } from './fx/Effects';
+import { inductionAudio } from './fx/InductionAudio';
 import { useSimStore } from '../store/useSimStore';
 import { getBlackbodyColor } from '../sim/blackbody';
+import { resolveCraneMovement } from '../sim/craneCollision';
 
 interface MainSceneProps {
   enableBloom?: boolean;
@@ -93,6 +95,7 @@ export const MainScene: React.FC<MainSceneProps> = ({ enableBloom = true }) => {
   const currentCranePos = useRef(new THREE.Vector3(...useSimStore.getState().cranePosition));
   const lastCraneSyncTimeRef = useRef(0);
   const wasCraneMovingRef = useRef(false);
+  const lastCollisionClankMsRef = useRef(0);
 
   const moltenLightRef = useRef<THREE.PointLight>(null);
   const floorLightRef = useRef<THREE.PointLight>(null);
@@ -101,36 +104,89 @@ export const MainScene: React.FC<MainSceneProps> = ({ enableBloom = true }) => {
     const safeDelta = Math.min(delta, 0.05);
     const state = useSimStore.getState();
     const { craneDestination, craneTargetPosition, craneMoveDirs, sim, isPouringStreamActive } = state;
+    const liteActive = state.performanceProfile === 'lite';
 
     let isMoving = false;
+    const fromTuple: [number, number, number] = [
+      currentCranePos.current.x,
+      currentCranePos.current.y,
+      currentCranePos.current.z,
+    ];
+
     if (craneDestination === 'manual') {
       const horizontalSpeed = 1.5; // m/s (preserved per user preference)
       const hoistSpeed = 1.0; // m/s
-      if (craneMoveDirs.x !== 0 || craneMoveDirs.y !== 0 || craneMoveDirs.z !== 0) {
-        isMoving = true;
-        currentCranePos.current.x += craneMoveDirs.x * horizontalSpeed * safeDelta;
-        currentCranePos.current.y += craneMoveDirs.y * hoistSpeed * safeDelta;
-        currentCranePos.current.z += craneMoveDirs.z * horizontalSpeed * safeDelta;
+      const isTryingToMove = craneMoveDirs.x !== 0 || craneMoveDirs.y !== 0 || craneMoveDirs.z !== 0;
 
-        // Enforce physical bounds across full workshop
-        currentCranePos.current.x = Math.max(-9.5, Math.min(9.5, currentCranePos.current.x));
-        currentCranePos.current.y = Math.max(0.0, Math.min(5.2, currentCranePos.current.y));
-        currentCranePos.current.z = Math.max(-9.5, Math.min(9.5, currentCranePos.current.z));
+      if (isTryingToMove) {
+        const desiredPos: [number, number, number] = [
+          fromTuple[0] + craneMoveDirs.x * horizontalSpeed * safeDelta,
+          fromTuple[1] + craneMoveDirs.y * hoistSpeed * safeDelta,
+          fromTuple[2] + craneMoveDirs.z * horizontalSpeed * safeDelta,
+        ];
 
-        state.craneTargetPosition = [currentCranePos.current.x, currentCranePos.current.y, currentCranePos.current.z];
+        const resolved = resolveCraneMovement(fromTuple, desiredPos, liteActive);
+        const [rx, ry, rz] = resolved.position;
+
+        if (
+          Math.abs(rx - fromTuple[0]) > 1e-5 ||
+          Math.abs(ry - fromTuple[1]) > 1e-5 ||
+          Math.abs(rz - fromTuple[2]) > 1e-5
+        ) {
+          isMoving = true;
+          currentCranePos.current.set(rx, ry, rz);
+        }
+
+        state.craneTargetPosition = [rx, ry, rz];
+
+        if (resolved.blockedObstacle) {
+          const obs = resolved.blockedObstacle;
+          const hint =
+            resolved.blockedAxis === 'y'
+              ? 'Batas atas objek tercapai (Geser arah mendatar)'
+              : currentCranePos.current.y + 0.02 < obs.maxY && obs.maxY <= 3.65
+              ? `Angkat HOIST UP (Y >= ${(obs.maxY + 0.02).toFixed(2)}m) atau putari objek`
+              : 'Putari objek menggunakan TROLLEY / BRIDGE';
+          state.setCraneCollisionWarning(`TERTAHAN: ${obs.label} (${hint})`);
+
+          const nowMs = performance.now();
+          if (nowMs - lastCollisionClankMsRef.current >= 480) {
+            lastCollisionClankMsRef.current = nowMs;
+            inductionAudio.playClank();
+            inductionAudio.vibrate(25);
+          }
+        } else if (resolved.hitBoundary) {
+          state.setCraneCollisionWarning('BATAS REL CRANE TERCAPAI');
+          const nowMs = performance.now();
+          if (nowMs - lastCollisionClankMsRef.current >= 480) {
+            lastCollisionClankMsRef.current = nowMs;
+            inductionAudio.playClank();
+          }
+        } else if (state.craneCollisionWarning !== null) {
+          state.setCraneCollisionWarning(null);
+        }
+      } else if (state.craneCollisionWarning !== null) {
+        state.setCraneCollisionWarning(null);
       }
     } else {
       const craneLerpAlpha = Math.min(1, safeDelta * 3.5);
-      const nx = THREE.MathUtils.lerp(currentCranePos.current.x, craneTargetPosition[0], craneLerpAlpha);
-      const ny = THREE.MathUtils.lerp(currentCranePos.current.y, craneTargetPosition[1], craneLerpAlpha);
-      const nz = THREE.MathUtils.lerp(currentCranePos.current.z, craneTargetPosition[2], craneLerpAlpha);
+      const desiredPos: [number, number, number] = [
+        THREE.MathUtils.lerp(fromTuple[0], craneTargetPosition[0], craneLerpAlpha),
+        THREE.MathUtils.lerp(fromTuple[1], craneTargetPosition[1], craneLerpAlpha),
+        THREE.MathUtils.lerp(fromTuple[2], craneTargetPosition[2], craneLerpAlpha),
+      ];
+      const resolved = resolveCraneMovement(fromTuple, desiredPos, liteActive);
+      const [nx, ny, nz] = resolved.position;
       if (
-        Math.abs(nx - currentCranePos.current.x) > 0.001 ||
-        Math.abs(ny - currentCranePos.current.y) > 0.001 ||
-        Math.abs(nz - currentCranePos.current.z) > 0.001
+        Math.abs(nx - fromTuple[0]) > 0.001 ||
+        Math.abs(ny - fromTuple[1]) > 0.001 ||
+        Math.abs(nz - fromTuple[2]) > 0.001
       ) {
         isMoving = true;
         currentCranePos.current.set(nx, ny, nz);
+      }
+      if (state.craneCollisionWarning !== null && !resolved.blockedObstacle) {
+        state.setCraneCollisionWarning(null);
       }
     }
 
@@ -251,20 +307,26 @@ export const MainScene: React.FC<MainSceneProps> = ({ enableBloom = true }) => {
       {/* 10B. LADLE ORIGINAL STANDBY FLOOR PARKING ZONE AT [4.0, 0.003, 0.0] */}
       <LadleStandbyParkingZone />
 
-      {/* 11. SINGLE SAND MOLD (1 Unit Cetakan Pasir Tunggal Sesuai Tiket Pesanan & Optimasi Ringan Smartphone) */}
-      <group position={[7.8, 0.002, 0]}>
+      {/* 11. SINGLE SAND MOLD (Dipindah ke kanan-depan tungku [X: 2.2m, Z: 4.8m] agar crane efektif 2 sumbu tanpa terlalu dekat) */}
+      <group position={[2.8, 0.002, 4.8]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[2.8, 6.4]} />
+          <planeGeometry args={[4.2, 2.6]} />
           <meshStandardMaterial color="#1a202c" roughness={0.95} />
         </mesh>
-        {[-1.4, 1.4].map((lx, li) => (
-          <mesh key={`cast-lane-${li}`} position={[lx, 0.004, 0]}>
-            <boxGeometry args={[0.08, 0.003, 6.4]} />
+        {[-1.3, 1.3].map((lz, li) => (
+          <mesh key={`cast-lane-z-${li}`} position={[0, 0.004, lz]}>
+            <boxGeometry args={[4.2, 0.003, 0.08]} />
+            <meshStandardMaterial color="#facc15" roughness={0.4} />
+          </mesh>
+        ))}
+        {[-2.1, 2.1].map((lx, li) => (
+          <mesh key={`cast-lane-x-${li}`} position={[lx, 0.004, 0]}>
+            <boxGeometry args={[0.08, 0.003, 2.6]} />
             <meshStandardMaterial color="#facc15" roughness={0.4} />
           </mesh>
         ))}
       </group>
-      <MemoSingleSandMold position={[7.8, 0, 0.0]} />
+      <MemoSingleSandMold position={[2.2, 0, 4.8]} rotation={[0, Math.PI, 0]} />
 
       {pouringTarget === 'mold' && <IngotCastingMold position={[0, 0, 0.96]} />}
 

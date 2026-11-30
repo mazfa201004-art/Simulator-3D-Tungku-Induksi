@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { useSimStore, JOB_ORDER_PRESETS, getMaterialKeyForJob, calculateStudentScore } from './useSimStore';
+import { useSimStore, JOB_ORDER_PRESETS, getMaterialKeyForJob, calculateStudentScore, SOP_STEPS } from './useSimStore';
+import { APD_GUIDES, APD_GUIDE_LIST } from '../sim/apdGuides';
+import { SOP_PROVISION_GUIDES, DIRECT_OBJECT_GUIDES } from '../sim/sopStepGuides';
+import { resolveCraneMovement } from '../sim/craneCollision';
+import { computeViewportProfile } from '../scene/hud/useViewportProfile';
 
 const INITIAL_LAUNCHED_STATE = useSimStore.getState().isAppLaunched;
 const INITIAL_CAMERA_PRESET = useSimStore.getState().cameraPreset;
@@ -130,7 +134,7 @@ describe('Mobile Controls, Crane Isolation & Ladle Steering State', () => {
 
   it('clamps ladle tilt degrees strictly within [0, 90] and resets cleanly', () => {
     seedPrerequisitesThrough(17);
-    useSimStore.setState({ cranePosition: [7.8, 0, 0] });
+    useSimStore.setState({ cranePosition: [2.2, 0, 4.8] });
     const store = useSimStore.getState();
 
     store.setLadleTiltDeg(45);
@@ -178,26 +182,29 @@ describe('Mobile Controls, Crane Isolation & Ladle Steering State', () => {
     expect(next.isLadleCameraLocked).toBe(false);
   });
 
-  it('checks off SOP 11 synchronously upon verifying formula at step 11 without tying scrap sorting', () => {
+  it('checks off SOP 11 synchronously upon verifying formula at step 11 while warning if soft-skipped', () => {
     seedPrerequisitesThrough(10);
     const store = useSimStore.getState();
     store.toggleSopMode(); // Activate SOP tracking mode
     store.setSopStepIndex(10); // Step 11 (0-indexed 10)
     const activeOrder = useSimStore.getState().jobOrder;
 
-    // Attempting scrap sorting BEFORE SOP 11 is verified must trigger DANGER SOP alert and block Step 12
+    // Attempting scrap sorting BEFORE SOP 11 is verified allows manual sorting (soft skip) while raising DANGER SOP warning & marking Step 11 skipped
     store.setScrapSortedDry(true);
-    expect(useSimStore.getState().scrapSortedDry).toBe(false);
+    expect(useSimStore.getState().scrapSortedDry).toBe(true);
     expect(useSimStore.getState().sopViolationAlert?.missedStepNumber).toBe(11);
+    expect(useSimStore.getState().skippedSopSteps[11]).toBe(true);
     expect(useSimStore.getState().sopStepCompletedMap[11]).toBeUndefined();
 
-    // Selecting matching formula & calling verifyAlloyDose at step 11 checks off SOP 11 and clears alert
+    // Reset scrapSortedDry and verify matching formula at step 11: checks off SOP 11 and clears alert & skipped flag
+    useSimStore.setState({ scrapSortedDry: false, currentSopStepIndex: 10 });
     store.setSelectedFormula(activeOrder);
     store.verifyAlloyDose();
 
     const next = useSimStore.getState();
     expect(next.isAlloyVerified).toBe(true);
     expect(next.sopStepCompletedMap[11]).toBe(true);
+    expect(next.skippedSopSteps[11]).toBeUndefined();
     expect(next.sopViolationAlert).toBeNull();
     expect(next.currentSopStepIndex).toBe(11);
   });
@@ -329,6 +336,7 @@ describe('Mobile Controls, Crane Isolation & Ladle Steering State', () => {
   });
 
   it('completes SOP 20 cleanly once without looping or re-opening ReportCard on subsequent ticks', () => {
+    seedPrerequisitesThrough(19);
     useSimStore.setState({
       isSopMode: true,
       currentSopStepIndex: 19,
@@ -497,11 +505,11 @@ describe('Mobile Controls, Crane Isolation & Ladle Steering State', () => {
     expect(useSimStore.getState().potensioKw).toBe(0);
     expect(useSimStore.getState().sopViolationAlert?.missedStepNumber).toBe(10);
 
-    // Complete preheat (10), try jumping straight to Charging Step 3 without Formula/Sorting (11)
+    // Complete preheat (10), try jumping straight to Charging Step 1 without Scrap Sorting (Step 12 hard interlock)
     seedPrerequisitesThrough(10);
     useSimStore.getState().advanceChargingStep(1);
     expect(useSimStore.getState().chargingStep).toBe(0);
-    expect(useSimStore.getState().sopViolationAlert?.missedStepNumber).toBe(11);
+    expect(useSimStore.getState().sopViolationAlert?.missedStepNumber).toBe(12);
 
     // Melted (Step 14), try skimming BEFORE sprinkling coagulant (Step 15)
     seedPrerequisitesThrough(14);
@@ -530,7 +538,7 @@ describe('Mobile Controls, Crane Isolation & Ladle Steering State', () => {
     useSimStore.setState({
       ladleFilledFraction: 0.60,
       sim: { ...useSimStore.getState().sim, ladleMetalMassKg: 120 },
-      cranePosition: [7.8, 0, 0],
+      cranePosition: [2.2, 0, 4.8],
     });
 
     // Simulate ~3.6 seconds of moderate pouring (pourAmount ~ 0.28/s)
@@ -580,5 +588,312 @@ describe('Mobile Controls, Crane Isolation & Ladle Steering State', () => {
     expect(k3Fail.totalScore).toBe(0);
     expect(k3Fail.hasCriticalK3Violation).toBe(true);
     expect(k3Fail.isPassed).toBe(false);
+  });
+
+  it('provides complete SOP Cara & Ketentuan Pakai for all 5 APD items without em dashes', () => {
+    expect(APD_GUIDE_LIST).toHaveLength(5);
+    expect(APD_GUIDES.helmet.ketentuan).toHaveLength(3);
+    expect(APD_GUIDES.mask.ketentuan).toHaveLength(4);
+    expect(APD_GUIDES.apron.ketentuan).toHaveLength(4);
+    expect(APD_GUIDES.gloves.ketentuan).toHaveLength(3);
+    expect(APD_GUIDES.boots.ketentuan).toHaveLength(3);
+
+    for (const item of APD_GUIDE_LIST) {
+      expect(item.title.length).toBeGreaterThan(5);
+      expect(item.cara.length).toBeGreaterThan(10);
+      expect(item.title).not.toContain('\u2014');
+      expect(item.cara).not.toContain('\u2014');
+      for (const rule of item.ketentuan) {
+        expect(rule).not.toContain('\u2014');
+      }
+    }
+  });
+
+  it('tracks selectedApdPreview lifecycle and clears on equip, slot lock, camera switch, and reset', () => {
+    const store = useSimStore.getState();
+    store.launchSimulation('lite');
+    expect(useSimStore.getState().cameraPreset).toBe('ppe-rack');
+    expect(useSimStore.getState().selectedApdPreview).toBeNull();
+
+    // 1st tap selects preview & sets projected anchor
+    store.selectApdPreview('helmet', 1);
+    store.setApdPreviewAnchor({ x: 320, y: 180, visible: true });
+    expect(useSimStore.getState().selectedApdPreview).toEqual({ category: 'helmet', slotIndex: 1 });
+    expect(useSimStore.getState().apdPreviewAnchor).toEqual({ x: 320, y: 180, visible: true });
+
+    // Switching camera preset back to ppe-rack preserves preview, moving elsewhere clears it
+    store.setCameraPreset('ppe-rack');
+    expect(useSimStore.getState().selectedApdPreview).toEqual({ category: 'helmet', slotIndex: 1 });
+
+    store.setCameraPreset('furnace');
+    expect(useSimStore.getState().selectedApdPreview).toBeNull();
+    expect(useSimStore.getState().apdPreviewAnchor).toBeNull();
+
+    // 2nd tap equips the slot and clears preview
+    store.setCameraPreset('ppe-rack');
+    store.selectApdPreview('helmet', 1);
+    store.setApdPreviewAnchor({ x: 320, y: 180, visible: true });
+    const equipRes = store.interactApdSlot('helmet', 1);
+    expect(equipRes.action).toBe('equipped');
+    expect(useSimStore.getState().apdItems.helmet).toBe(true);
+    expect(useSimStore.getState().equippedApdSlots.helmet).toBe(1);
+    expect(useSimStore.getState().selectedApdPreview).toBeNull();
+
+    // Tapping a different slot in same category stays blocked
+    const blockedRes = store.interactApdSlot('helmet', 0);
+    expect(blockedRes.success).toBe(false);
+    expect(blockedRes.action).toBe('blocked');
+    expect(useSimStore.getState().equippedApdSlots.helmet).toBe(1);
+
+    // Unequipping active slot returns it cleanly
+    const unequipRes = store.interactApdSlot('helmet', 1);
+    expect(unequipRes.action).toBe('unequipped');
+    expect(useSimStore.getState().apdItems.helmet).toBe(false);
+    expect(useSimStore.getState().equippedApdSlots.helmet).toBeNull();
+
+    // Resetting simulation clears any active preview
+    store.selectApdPreview('boots', 0);
+    store.setApdPreviewAnchor({ x: 200, y: 400, visible: true });
+    store.resetSimulation();
+    expect(useSimStore.getState().selectedApdPreview).toBeNull();
+    expect(useSimStore.getState().apdPreviewAnchor).toBeNull();
+  });
+
+  it('requires independent verification of BOTH APAR and Emergency Stop before Step 4 completes', () => {
+    seedPrerequisitesThrough(3);
+    useSimStore.setState({
+      isSopMode: true,
+      currentSopStepIndex: 3, // Step 4
+      aparVerified: false,
+      emergencyVerified: false,
+      emergencyTripped: false,
+    });
+
+    // Checking APAR alone must NOT auto-verify Emergency Stop or complete Step 4
+    useSimStore.getState().verifyAparOnly();
+    useSimStore.getState().tick(0.2);
+    let s = useSimStore.getState();
+    expect(s.aparVerified).toBe(true);
+    expect(s.emergencyVerified).toBe(false);
+    expect(s.sopStepCompletedMap[4]).toBeUndefined();
+
+    // Explicitly checking Emergency Stop on the cabinet completes Step 4
+    useSimStore.getState().verifyEmergencyStopOnly();
+    useSimStore.getState().tick(0.2);
+    s = useSimStore.getState();
+    expect(s.emergencyVerified).toBe(true);
+    expect(s.sopStepCompletedMap[4]).toBe(true);
+    expect(s.currentSopStepIndex).toBe(4);
+  });
+
+  it('allows soft-skipping non-interlock steps with score loss while penalizing hard interlock sequence violations', () => {
+    // Complete APD (Step 1), skip Steps 2-4, and turn on Panel Breaker (Step 5)
+    seedPrerequisitesThrough(1);
+    useSimStore.setState({ isSopMode: true, currentSopStepIndex: 1 });
+
+    useSimStore.getState().setPanelBreaker(true);
+    let s = useSimStore.getState();
+    // Soft skip: Panel Breaker turns ON, surfaces warning for skipped Step 2, without adding hard interlock penalty
+    expect(s.panelBreakerOn).toBe(true);
+    expect(s.skippedSopSteps[2]).toBe(true);
+    expect(s.sopViolationAlert?.missedStepNumber).toBe(2);
+    expect(s.sopViolationCount).toBe(0);
+
+    // Hard interlock skip: try turning on Control Power (Step 8) while Cooling Tower (6) & Pump (7) are still OFF
+    useSimStore.getState().setControlPowerKey(true);
+    s = useSimStore.getState();
+    expect(s.controlPowerKeyOn).toBe(false);
+    expect(s.sopViolationAlert?.missedStepNumber).toBe(6);
+    expect(s.sopViolationCount).toBe(1);
+
+    // Verify Report Card score calculation reflects both missed SOP points and sequence violation penalty (-2 per violation)
+    const partialCompleted: Record<number, boolean> = {};
+    for (let i = 1; i <= 20; i++) {
+      if (i !== 2 && i !== 4) partialCompleted[i] = true; // Missed Step 2 (4 pts) and Step 4 (3 pts) = -7 pts
+    }
+    const report = calculateStudentScore(partialCompleted, { sopSequenceViolations: 2 }); // -4 pts penalty
+    expect(report.missedSopCount).toBe(2);
+    expect(report.missedSopPointsLost).toBe(7);
+    expect(report.sopSequencePenaltyPoints).toBe(4);
+    expect(report.totalScore).toBe(89); // 100 - 7 missed - 4 sequence penalty = 89
+    expect(report.isAllSopCompleted).toBe(false);
+    expect(report.isPassed).toBe(false); // Fails graduation gate because < 20/20 SOP
+  });
+
+  it('equips and hangs back coagulant shovel cleanly and provides SOP guides for all 20 steps without em dashes', () => {
+    seedPrerequisitesThrough(14);
+    const store = useSimStore.getState();
+
+    // 1st tap selects hook-shovel guide, 2nd action equips shovel, setting none hangs it back
+    store.selectObjectGuide('hook-shovel');
+    expect(useSimStore.getState().selectedObjectGuide).toBe('hook-shovel');
+    store.clearObjectGuide();
+    store.setHeldTool('shovel');
+    expect(useSimStore.getState().heldTool).toBe('shovel');
+    store.setHeldTool('none');
+    expect(useSimStore.getState().heldTool).toBe('none');
+
+    // Verify all 20 SOP provision guides & direct object guides exist and contain zero em dashes
+    expect(Object.keys(SOP_PROVISION_GUIDES)).toHaveLength(20);
+    for (let step = 1; step <= 20; step++) {
+      const g = SOP_PROVISION_GUIDES[step];
+      expect(g).toBeDefined();
+      expect(g.cara.length).toBeGreaterThan(15);
+      expect(g.ketentuan.length).toBeGreaterThanOrEqual(2);
+      expect(g.title).not.toContain('\u2014');
+      expect(g.cara).not.toContain('\u2014');
+      for (const k of g.ketentuan) {
+        expect(k).not.toContain('\u2014');
+      }
+    }
+
+    for (const objGuide of Object.values(DIRECT_OBJECT_GUIDES)) {
+      expect(objGuide.title).not.toContain('\u2014');
+      expect(objGuide.cara).not.toContain('\u2014');
+      expect(objGuide.confirmHint).not.toContain('\u2014');
+      for (const k of objGuide.ketentuan) {
+        expect(k).not.toContain('\u2014');
+      }
+    }
+  });
+
+  it('toggles White TiltControlModal mutually exclusively with Orange CabinetControlModal and validates relocated Sand Mold [2.2, 4.8]', () => {
+    seedPrerequisitesThrough(17);
+    const store = useSimStore.getState();
+
+    expect(store.isTiltControlModalOpen).toBe(false);
+    store.setTiltControlModalOpen(true);
+    expect(useSimStore.getState().isTiltControlModalOpen).toBe(true);
+    expect(useSimStore.getState().isCabinetPanelModalOpen).toBe(false);
+
+    // Opening Orange Cabinet modal closes White Tilt modal and vice versa
+    store.setCabinetPanelModalOpen(true);
+    expect(useSimStore.getState().isCabinetPanelModalOpen).toBe(true);
+    expect(useSimStore.getState().isTiltControlModalOpen).toBe(false);
+
+    store.setTiltControlModalOpen(true);
+    expect(useSimStore.getState().isTiltControlModalOpen).toBe(true);
+    expect(useSimStore.getState().isCabinetPanelModalOpen).toBe(false);
+
+    // Old mold location [7.8, 0, 0] is rejected, relocated front-right mold [2.2, 0, 4.8] & pig mold [3.7, 0, 4.8] are accepted
+    useSimStore.setState({ cranePosition: [7.8, 0, 0], ladleTiltDeg: 0 });
+    useSimStore.getState().setLadleTiltDeg(40);
+    expect(useSimStore.getState().ladleTiltDeg).toBe(0);
+
+    useSimStore.setState({ cranePosition: [2.2, 0, 4.8], ladleTiltDeg: 0 });
+    useSimStore.getState().setLadleTiltDeg(45);
+    expect(useSimStore.getState().ladleTiltDeg).toBe(45);
+
+    useSimStore.setState({ cranePosition: [3.7, 0, 4.8], ladleTiltDeg: 0 });
+    useSimStore.getState().setLadleTiltDeg(35);
+    expect(useSimStore.getState().ladleTiltDeg).toBe(35);
+
+    store.resetSimulation();
+    expect(useSimStore.getState().isTiltControlModalOpen).toBe(false);
+  });
+
+  it('prevents crane & ladle from clipping through foundry machinery, stairs, tool stand, and sand mold while allowing hoisted clearance', () => {
+    // 1. Standby [4.0, 0, 0] and Furnace Tapping [0.0, 0, 1.16] are 100% obstacle-free
+    const standbyCheck = resolveCraneMovement([4.0, 0, 0.0], [4.0, 0, 0.0], true);
+    expect(standbyCheck.blockedObstacle).toBeNull();
+
+    const tappingCheck = resolveCraneMovement([0.0, 0, 1.30], [0.0, 0, 1.16], true);
+    expect(tappingCheck.blockedObstacle).toBeNull();
+    expect(tappingCheck.position).toEqual([0.0, 0, 1.16]);
+
+    // 2. Pushing ladle backward into Induction Furnace body from tapping zone at Y = 0 stops cleanly in front of spout
+    const hitFurnace = resolveCraneMovement([0.0, 0, 1.16], [0.0, 0, 0.20], true);
+    expect(hitFurnace.blockedObstacle?.id).toBe('induction-furnace');
+    expect(hitFurnace.blockedAxis).toBe('z');
+    expect(hitFurnace.position[2]).toBeGreaterThan(1.10);
+
+    // 3. Pushing ladle left from Standby [4.0, 0, 0] straight into Tool Pegboard Stand [2.65, 0, -0.22] blocks on X
+    const hitPegboard = resolveCraneMovement([4.0, 0, 0.0], [2.80, 0, 0.0], true);
+    expect(hitPegboard.blockedObstacle?.id).toBe('tool-pegboard');
+    expect(hitPegboard.blockedAxis).toBe('x');
+    expect(hitPegboard.position[0]).toBeGreaterThanOrEqual(3.55);
+
+    // 4. Approaching Single Sand Mold [2.2, 0, 4.8] at floor level Y = 0 is blocked by flask side wall
+    const hitMoldFloor = resolveCraneMovement([2.2, 0.0, 3.3], [2.2, 0.0, 4.8], true);
+    expect(hitMoldFloor.blockedObstacle?.id).toBe('single-sand-mold');
+    expect(hitMoldFloor.position[2]).toBeLessThan(3.60);
+
+    // 5. Hoisting ladle up to Y = 0.72m (> 0.60m mold flask height) allows moving smoothly right above pouring basin [2.2, 0.72, 4.8]!
+    const clearAboveMold = resolveCraneMovement([2.2, 0.72, 3.3], [2.2, 0.72, 4.8], true);
+    expect(clearAboveMold.blockedObstacle).toBeNull();
+    expect(clearAboveMold.position).toEqual([2.2, 0.72, 4.8]);
+
+    // 6. Lowering ladle while directly above Single Sand Mold lands cleanly on top surface (~0.60m) without sinking inside
+    const landOnMold = resolveCraneMovement([2.2, 0.72, 4.8], [2.2, 0.10, 4.8], true);
+    expect(landOnMold.blockedObstacle?.id).toBe('single-sand-mold');
+    expect(landOnMold.blockedAxis).toBe('y');
+    expect(landOnMold.position[1]).toBeGreaterThanOrEqual(0.60);
+  });
+
+  it('uses unified SOP Langkah 1-20 terminology without GBPM, Storyboard, ACT, Babak, Scene, Adegan, or decimal step codes while preserving Taati ketentuannya harus', () => {
+    const bannedPattern = /\b(gbpm|storyboard|babak|adegan)\b|\b(act|scene|tahap)\s+\d+(\.\d+)?\b/i;
+
+    expect(SOP_STEPS).toHaveLength(20);
+    for (const step of SOP_STEPS) {
+      expect(step.sceneCode).toBe(`LANGKAH ${step.number}`);
+      const fields = [
+        step.actTitle,
+        step.title,
+        step.sopReference,
+        step.instruction,
+        step.objective,
+        step.clue,
+        step.metallurgyNote,
+      ];
+      for (const field of fields) {
+        expect(field).not.toMatch(bannedPattern);
+        expect(field).not.toContain('\u2014');
+      }
+    }
+
+    for (let n = 1; n <= 20; n++) {
+      const prov = SOP_PROVISION_GUIDES[n];
+      expect(prov.tahapCode).toBe(`Langkah ${n}`);
+      const fields = [prov.tahapCode, prov.title, prov.cara, ...prov.ketentuan];
+      for (const field of fields) {
+        expect(field).not.toMatch(bannedPattern);
+        expect(field).not.toContain('\u2014');
+      }
+    }
+
+    for (const objGuide of Object.values(DIRECT_OBJECT_GUIDES)) {
+      expect(objGuide.badgeText).toMatch(/^LANGKAH \d+/);
+      const fields = [objGuide.badgeText, objGuide.title, objGuide.cara, objGuide.confirmHint, ...objGuide.ketentuan];
+      for (const field of fields) {
+        expect(field).not.toMatch(bannedPattern);
+        expect(field).not.toContain('\u2014');
+      }
+    }
+
+    for (const apd of APD_GUIDE_LIST) {
+      expect(apd.ketentuanLead).toContain('Taati ketentuannya harus');
+    }
+  });
+
+  it('classifies ultrawide mobile landscape (e.g. 1048x478), standard mobile landscape, portrait, and desktop viewports cleanly', () => {
+    const ultrawidePhone = computeViewportProfile({ width: 1048, height: 478, isCoarsePointer: true });
+    expect(ultrawidePhone.isShortLandscape).toBe(true);
+    expect(ultrawidePhone.isCompactPortrait).toBe(false);
+    expect(ultrawidePhone.isMobile).toBe(true);
+
+    const stdLandscape = computeViewportProfile({ width: 844, height: 390, isCoarsePointer: true });
+    expect(stdLandscape.isShortLandscape).toBe(true);
+    expect(stdLandscape.isCompactPortrait).toBe(false);
+    expect(stdLandscape.isMobile).toBe(true);
+
+    const portraitPhone = computeViewportProfile({ width: 390, height: 844, isCoarsePointer: true });
+    expect(portraitPhone.isShortLandscape).toBe(false);
+    expect(portraitPhone.isCompactPortrait).toBe(true);
+    expect(portraitPhone.isMobile).toBe(true);
+
+    const desktop = computeViewportProfile({ width: 1280, height: 720, isCoarsePointer: false });
+    expect(desktop.isShortLandscape).toBe(false);
+    expect(desktop.isCompactPortrait).toBe(false);
+    expect(desktop.isMobile).toBe(false);
   });
 });

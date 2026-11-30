@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 interface LadleSteeringHUDProps {
   isMobile?: boolean;
@@ -213,6 +214,7 @@ export const LadleSteeringHUD: React.FC<LadleSteeringHUDProps> = ({
       </div>
 
       {/* Hold-to-Rotate Buttons: TEGAK (-) and TUANG (+) */}
+      <SopProvisionBanner stepNumber={18} compact={true} defaultOpen={false} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px' }}>
         <button
           onPointerDown={(e) => {

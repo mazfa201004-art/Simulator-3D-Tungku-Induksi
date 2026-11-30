@@ -29,7 +29,7 @@ export const OverheadFactoryCrane: React.FC<OverheadFactoryCraneProps> = ({
   const rightRailX = isLiteMode ? 9.2 : 11.0;
   const bridgeLength = rightRailX - leftRailX;
   const bridgeCenterX = (leftRailX + rightRailX) / 2;
-  const runwayLength = isLiteMode ? 8.4 : 23.0;
+  const runwayLength = isLiteMode ? 14.0 : 23.0;
 
   const craneYellowMat = {
     color: '#eab308',
@@ -96,7 +96,7 @@ export const OverheadFactoryCrane: React.FC<OverheadFactoryCraneProps> = ({
               </mesh>
             ))
           ) : (
-            [-2.6, 2.6].map((legZ, li) => (
+            [-5.8, 5.8].map((legZ, li) => (
               <group key={`gantry-leg-${li}`} position={[0, -railY / 2, legZ]}>
                 <mesh>
                   <boxGeometry args={[0.20, railY, 0.20]} />

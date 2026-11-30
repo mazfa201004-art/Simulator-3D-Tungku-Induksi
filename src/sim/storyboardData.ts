@@ -169,18 +169,18 @@ export interface StoryboardScene {
 }
 
 export const STORYBOARD_SCENES: StoryboardScene[] = [
-  // ACT 01: PERSIAPAN K3, ANALISIS JOB ORDER CUSTOMER & INSPEKSI TANUR
+  // BAGIAN 1: PERSIAPAN K3, ANALISIS JOB ORDER CUSTOMER & INSPEKSI TANUR
   {
     id: 'sc-1.1',
     number: 1,
     act: 1,
-    actTitle: 'ACT 01: K3, JOB ORDER & INSPEKSI',
-    sceneCode: 'SCENE 1.1',
+    actTitle: 'K3, JOB ORDER & INSPEKSI',
+    sceneCode: 'LANGKAH 1',
     title: 'Pemilihan & Penggunaan 5 APD Peleburan Logam',
     sopReference: 'Keselamatan & Kesehatan Kerja (K3) Pengecoran Logam',
-    instruction: 'Kenakan 5 APD wajib di Pojok Penyimpanan APD: Helm safety kuning, Masker respirator + kacamata, Wearpack tahan panas, Sarung tangan, dan Sepatu safety.',
+    instruction: 'Kenakan 5 APD wajib di Pojok Penyimpanan APD: Helm keselamatan & visor polikarbonat tahan panas, Masker respirator filter ganda & kacamata safety, Wearpack tahan panas & apron aluminized, Sarung tangan tahan panas, serta Sepatu boot foundry & spats.',
     objective: 'Seluruh 5 APD keselamatan peleburan terpasang lengkap [5/5] dan peringatan DANGER K3 hilang.',
-    clue: 'Klik langsung setiap item APD pada Rak Pojok APD di sudut bengkel hingga lengkap 5/5.',
+    clue: 'Ketuk/klik ke-1 pada tiap item APD di Rak Pojok APD untuk membaca Cara & Ketentuan Pakai SOP, lalu ketuk/klik ke-2 pada item yang sama untuk memakainya hingga lengkap 5/5.',
     metallurgyNote: 'Perlindungan diri mutlak dari radiasi panas inframerah, debu silika, dan bahaya percikan logam cair hingga 1550°C.',
     targetPreset: 'ppe-rack',
     actionKey: 'action_ppe',
@@ -191,8 +191,8 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-1.2',
     number: 2,
     act: 1,
-    actTitle: 'ACT 01: K3, JOB ORDER & INSPEKSI',
-    sceneCode: 'SCENE 1.2',
+    actTitle: 'K3, JOB ORDER & INSPEKSI',
+    sceneCode: 'LANGKAH 2',
     title: 'Analisis & Penyematan Tiket Pesanan Customer',
     sopReference: 'Identifikasi Spesifikasi Job Order & Target Komposisi',
     instruction: 'Ambil Kertas Job Order di meja samping APAR, pelajari spesifikasi dan komposisi bahan di sebelah kanan layar, lalu sematkan ke HUD.',
@@ -208,8 +208,8 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-1.3',
     number: 3,
     act: 1,
-    actTitle: 'ACT 01: K3, JOB ORDER & INSPEKSI',
-    sceneCode: 'SCENE 1.3',
+    actTitle: 'K3, JOB ORDER & INSPEKSI',
+    sceneCode: 'LANGKAH 3',
     title: 'Inspeksi Krusibel, Grounding & 1 Cetakan Pasir',
     sopReference: 'Pemeriksaan Integritas Refraktori Krusibel & Cetakan Pasir',
     instruction: 'Ambil Kertas Laporan Inspeksi di meja samping APAR, lalu periksa 3 titik krusibel (dasar, dinding, bibir) serta 1 unit cetakan pasir tunggal.',
@@ -225,8 +225,8 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-1.4',
     number: 4,
     act: 1,
-    actTitle: 'ACT 01: K3, JOB ORDER & INSPEKSI',
-    sceneCode: 'SCENE 1.4',
+    actTitle: 'K3, JOB ORDER & INSPEKSI',
+    sceneCode: 'LANGKAH 4',
     title: 'Verifikasi Emergency Stop & Kesiapan APAR',
     sopReference: 'Pemeriksaan Sistem Proteksi Darurat & APAR',
     instruction: 'Periksa tabung APAR di dinding (manometer di Zona Hijau 16.5 Bar) serta pastikan tombol E-Stop pada kabinet dalam kondisi bebas (unlatched).',
@@ -239,15 +239,15 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     points: 3,
   },
 
-  // ACT 02: START-UP UTILITAS & SISTEM PENDINGIN
+  // BAGIAN 2: START-UP UTILITAS & SISTEM PENDINGIN
   {
     id: 'sc-2.1',
     number: 5,
     act: 2,
-    actTitle: 'ACT 02: START-UP UTILITAS & COOLING',
-    sceneCode: 'SCENE 2.1',
+    actTitle: 'START-UP UTILITAS & COOLING',
+    sceneCode: 'LANGKAH 5',
     title: 'Menyalakan Listrik Utama pada Panel Breaker',
-    sopReference: 'Tahap 2.1 • Aktivasi Suplai Listrik Panel Utama',
+    sopReference: 'Aktivasi Suplai Listrik Panel Utama',
     instruction: 'Naikkan tuas handle MCCB utama pada Box Panel Breaker Listrik Utama di dinding dekat Pojok APD.',
     objective: 'Listrik panel utama menyala (380V), lampu 3 fasa R-S-T aktif.',
     clue: 'Klik tuas pada Box Panel Breaker Listrik Utama di dinding belakang untuk menaikkan tuas ke posisi ON.',
@@ -261,10 +261,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-2.2',
     number: 6,
     act: 2,
-    actTitle: 'ACT 02: START-UP UTILITAS & COOLING',
-    sceneCode: 'SCENE 2.2',
+    actTitle: 'START-UP UTILITAS & COOLING',
+    sceneCode: 'LANGKAH 6',
     title: 'Menghidupkan Cooling Tower (Naikkan Tuas ke Atas)',
-    sopReference: 'Tahap 2.2 • Pengoperasian Menara Pendingin (Cooling Tower)',
+    sopReference: 'Pengoperasian Menara Pendingin (Cooling Tower)',
     instruction: 'Naikkan tuas ke atas pada Box Saklar Cooling Tower yang berada di sebelah kanan Rak APD.',
     objective: 'Tuas Box Cooling Tower berada di posisi ON, cooling tower beroperasi.',
     clue: 'Klik Box Tuas Saklar Cooling Tower di sebelah Rak APD untuk menaikkan tuasnya ke posisi ON.',
@@ -278,10 +278,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-2.3',
     number: 7,
     act: 2,
-    actTitle: 'ACT 02: START-UP UTILITAS & COOLING',
-    sceneCode: 'SCENE 2.3',
+    actTitle: 'START-UP UTILITAS & COOLING',
+    sceneCode: 'LANGKAH 7',
     title: 'Menghidupkan Pompa Cooling & Verifikasi Tekanan Air',
-    sopReference: 'Tahap 2.3 • Sirkulasi Pompa Pendingin & Tekanan Air',
+    sopReference: 'Sirkulasi Pompa Pendingin & Tekanan Air',
     instruction: 'Naikkan tuas pada Box Saklar Pompa Sistem Cooling di dinding dan pastikan manometer air >= 2,5 Bar.',
     objective: 'Pompa sirkulasi air aktif, jarum manometer di samping box stabil di 3,2 Bar (Aman).',
     clue: 'Klik Box Tuas Saklar Pompa Sistem Cooling di sebelah kanan Box Cooling Tower dan amati Manometer Air.',
@@ -292,15 +292,15 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     points: 7,
   },
 
-  // ACT 03: AKTIVASI DAYA TUNGKU INDUKSI & PRE-HEATING
+  // BAGIAN 3: AKTIVASI DAYA TUNGKU INDUKSI & PRE-HEATING
   {
     id: 'sc-3.1',
     number: 8,
     act: 3,
-    actTitle: 'ACT 03: AKTIVASI DAYA & PRE-HEATING',
-    sceneCode: 'SCENE 3.1',
+    actTitle: 'AKTIVASI DAYA & PRE-HEATING',
+    sceneCode: 'LANGKAH 8',
     title: 'Memutar Saklar Selektor Control Power ke Kanan',
-    sopReference: 'Tahap 3.1 • Aktivasi Sirkuit Kendali Kabinet',
+    sopReference: 'Aktivasi Sirkuit Kendali Kabinet',
     instruction: 'Putar kenop saklar Control Power ke arah kanan (searah jarum jam 90°).',
     objective: 'Sirkuit kendali kontrol aktif (voltmeter 380V ON).',
     clue: 'Putar switch selektor Control Power di panel kendali ke posisi ON.',
@@ -314,10 +314,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-3.2',
     number: 9,
     act: 3,
-    actTitle: 'ACT 03: AKTIVASI DAYA & PRE-HEATING',
-    sceneCode: 'SCENE 3.2',
+    actTitle: 'AKTIVASI DAYA & PRE-HEATING',
+    sceneCode: 'LANGKAH 9',
     title: 'Menyalakan Inverter via Tombol Hijau AC ON',
-    sopReference: 'Tahap 3.2 • Penyalaan Inverter Frekuensi Menengah',
+    sopReference: 'Penyalaan Inverter Frekuensi Menengah',
     instruction: 'Tekan push-button hijau AC ON (Sirkuit AC No. 1) untuk menyalakan osilasi inverter.',
     objective: 'Tombol AC ON hijau menyala, inverter berosilasi RUN / OSCILLATING.',
     clue: 'Tekan tombol hijau AC ON pada konsol kontrol operator tanur.',
@@ -331,10 +331,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-3.3',
     number: 10,
     act: 3,
-    actTitle: 'ACT 03: AKTIVASI DAYA & PRE-HEATING',
-    sceneCode: 'SCENE 3.3',
+    actTitle: 'AKTIVASI DAYA & PRE-HEATING',
+    sceneCode: 'LANGKAH 10',
     title: 'Pemanasan Awal (Pre-heating) Potensio Mulai dari 10 kW',
-    sopReference: 'Tahap 3.3 • Pemanasan Awal Refraktori (Pre-heating)',
+    sopReference: 'Pemanasan Awal Refraktori (Pre-heating)',
     instruction: 'Atur potensio kW tepat ke 10 kW untuk pemanasan awal dinding krusibel (15 detik).',
     objective: 'Pre-heating 10 kW selesai tanpa memicu thermal shock pada refraktori.',
     clue: 'Geser slider daya potensiometer ke 10 kW dan tunggu timer hitung mundur selesai.',
@@ -345,15 +345,15 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     points: 4,
   },
 
-  // ACT 04: FORMULA BAHAN, CHARGING & PELEBURAN
+  // BAGIAN 4: FORMULA BAHAN, CHARGING & PELEBURAN
   {
     id: 'sc-4.1',
     number: 11,
     act: 4,
-    actTitle: 'ACT 04: FORMULA, CHARGING & PELEBURAN',
-    sceneCode: 'SCENE 4.1',
+    actTitle: 'FORMULA, CHARGING & PELEBURAN',
+    sceneCode: 'LANGKAH 11',
     title: 'Input Komposisi Bahan Manual Sesuai Tiket Job Order',
-    sopReference: 'Tahap 4.1 • Perhitungan & Input Komposisi Muatan (250 kg)',
+    sopReference: 'Perhitungan & Input Komposisi Muatan (250 kg)',
     instruction: 'Berjalan ke Depo Bahan Baku, klik boks bahan atau timbangan lantai, baca Tiket Job Order aktif Anda, lalu ketikkan berat (kg) tiap bahan dasar dan paduan satu per satu.',
     objective: 'Komposisi bahan dasar dan bahan paduan terverifikasi sesuai spesifikasi Job Order aktif.',
     clue: 'Klik Boks Bahan Baku atau Timbangan Lantai di Depo Bahan Baku untuk membuka Lembar Formulasi Muatan, ketikkan berat kg masing-masing bahan sesuai Job Order, lalu klik Verifikasi & Siapkan Bahan.',
@@ -367,10 +367,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-4.2',
     number: 12,
     act: 4,
-    actTitle: 'ACT 04: FORMULA, CHARGING & PELEBURAN',
-    sceneCode: 'SCENE 4.2',
+    actTitle: 'FORMULA, CHARGING & PELEBURAN',
+    sceneCode: 'LANGKAH 12',
     title: 'Penyortiran Muatan Logam Bebas Air & Pelumas (Anti Steam Explosion)',
-    sopReference: 'Tahap 4.2 • Penyortiran Kontaminan Air, Oli & Wadah Tertutup',
+    sopReference: 'Penyortiran Kontaminan Air, Oli & Wadah Tertutup',
     instruction: 'Klik Kotak Karantina (Drying Bin) di Depo Bahan Baku, lalu periksa dan singkirkan 3 potongan skrap berbahaya (basah berair, berlumur oli/pelumas, dan kaleng tertutup) dari meja sortir.',
     objective: 'Seluruh 3 kontaminan berbahaya disingkirkan ke Drying Bin hingga muatan 100% kering dan bebas pelumas.',
     clue: 'Klik Drying Bin (Kotak Karantina Skrap) di Depo Bahan Baku untuk membuka Meja Inspeksi Visual Skrap dan pindahkan 3 sampel terkontaminasi.',
@@ -384,14 +384,14 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-4.3',
     number: 13,
     act: 4,
-    actTitle: 'ACT 04: FORMULA, CHARGING & PELEBURAN',
-    sceneCode: 'SCENE 4.3',
+    actTitle: 'FORMULA, CHARGING & PELEBURAN',
+    sceneCode: 'LANGKAH 13',
     title: 'Pemuatan Bahan Bertahap 3 Lapis (Sequential Charging) ke Dalam Tanur',
-    sopReference: 'Tahap 4.3 • Urutan Pelapisan Muatan Krusibel 3 Tahap',
-    instruction: 'Masukkan muatan 250 kg ke dalam krusibel secara berurutan dalam 3 tahap: (1) Pig Iron di dasar, (2) Steel & Return Scrap di tengah, dan (3) Carburizer & Ferroalloy di atas.',
-    objective: 'Ketiga tahap pemuatan (Tahap 1 -> Tahap 2 -> Tahap 3) selesai dan krusibel terisi 250 kg.',
-    clue: 'Klik Keranjang Muat (Skip Bucket) di Depo atau klik mulut Krusibel Tanur Induksi untuk membuka Simulasi Pemuatan 3 Tahap.',
-    metallurgyNote: 'Tahap 1 (Pig Iron) memaksimalkan kopling fluks magnetik dasar; Tahap 2 (Skrap) mencegah fenomena Bridging; Tahap 3 (Paduan) mencegah oksidasi unsur dan diaduk Gaya Lorentz.',
+    sopReference: 'Urutan Pelapisan Muatan Krusibel 3 Lapis',
+    instruction: 'Masukkan muatan 250 kg ke dalam krusibel secara berurutan dalam 3 lapis: (1) Pig Iron di dasar, (2) Steel & Return Scrap di tengah, dan (3) Carburizer & Ferroalloy di atas.',
+    objective: 'Ketiga lapis pemuatan (Lapis 1 -> Lapis 2 -> Lapis 3) selesai dan krusibel terisi 250 kg.',
+    clue: 'Klik Keranjang Muat (Skip Bucket) di Depo atau klik mulut Krusibel Tanur Induksi untuk membuka Simulasi Pemuatan 3 Lapis.',
+    metallurgyNote: 'Lapis 1 (Pig Iron) memaksimalkan kopling fluks magnetik dasar; Lapis 2 (Skrap) mencegah fenomena Bridging; Lapis 3 (Paduan) mencegah oksidasi unsur dan diaduk Gaya Lorentz.',
     targetPreset: 'furnace',
     actionKey: 'action_charging_seq',
     scoreCategory: 'formulaMelting',
@@ -401,10 +401,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-4.4',
     number: 14,
     act: 4,
-    actTitle: 'ACT 04: FORMULA, CHARGING & PELEBURAN',
-    sceneCode: 'SCENE 4.4',
+    actTitle: 'FORMULA, CHARGING & PELEBURAN',
+    sceneCode: 'LANGKAH 14',
     title: 'Penaikan Daya Bertahap ke 150 kW (Pull Power)',
-    sopReference: 'Tahap 4.4 • Peleburan Daya Penuh (Full Melting Power)',
+    sopReference: 'Peleburan Daya Penuh (Full Melting Power)',
     instruction: 'Naikkan potensio bertahap dari 10 kW -> 50 kW -> 100 kW hingga 150 kW (pull power) hingga logam mencair.',
     objective: 'Daya 150 kW aktif, logam mencair sempurna (~1200°C) dengan adukan Lorentz.',
     clue: 'Geser slider potensio naik bertahap hingga menyentuh 150 kW.',
@@ -415,15 +415,15 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     points: 5,
   },
 
-  // ACT 05: MUTU, SUHU TARGET & PENUANGAN 1 CETAKAN
+  // BAGIAN 5: MUTU, SUHU TARGET & PENUANGAN 1 CETAKAN
   {
     id: 'sc-5.1',
     number: 15,
     act: 5,
-    actTitle: 'ACT 05: MUTU, SUHU & PENUANGAN',
-    sceneCode: 'SCENE 5.1',
+    actTitle: 'MUTU, SUHU & PENUANGAN',
+    sceneCode: 'LANGKAH 15',
     title: 'Penaburan Koagulan, Deslagging & Sampel Komposisi',
-    sopReference: 'Tahap 5.1 • Pengikatan Terak (Deslagging) & Uji Komposisi',
+    sopReference: 'Pengikatan Terak (Deslagging) & Uji Komposisi',
     instruction: 'Tabur bubuk pengikat terak (coagulant), serok lapisan terak ke slag pot, dan ambil sampel uji komposisi.',
     objective: 'Terak bersih 100% dan komposisi kimia terverifikasi memenuhi standar order.',
     clue: 'Gunakan sekop koagulan dan serokan terak dari pegboard, atau tombol bantuan pada panel panduan.',
@@ -437,10 +437,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-5.2',
     number: 16,
     act: 5,
-    actTitle: 'ACT 05: MUTU, SUHU & PENUANGAN',
-    sceneCode: 'SCENE 5.2',
+    actTitle: 'MUTU, SUHU & PENUANGAN',
+    sceneCode: 'LANGKAH 16',
     title: 'Penurunan Daya ke 35 kW (Holding) & Pengukuran Suhu Pirometer',
-    sopReference: 'Tahap 5.2 • Daya Tahan (Holding Power 35 kW) & Verifikasi Suhu Tapping',
+    sopReference: 'Daya Tahan (Holding Power 35 kW) & Verifikasi Suhu Tapping',
     instruction: 'Turunkan daya kabinet inverter dari 150 kW ke 35 kW (Holding Power, rentang 30-40 kW), lalu celupkan sensor pirometer selama 2 detik ke cairan logam hingga terkunci pada target suhu Job Order.',
     objective: 'Daya tanur diturunkan ke kisaran Holding 35 kW (30-40 kW) dan suhu cairan terverifikasi memenuhi toleransi target Job Order.',
     clue: 'Buka Kabinet Inverter Oranye dan klik tombol preset 23% • HOLDING (35 kW) (atau geser ke 30-40 kW), lalu ambil pirometer celup dari meja perkakas dan tekan Celupkan hingga BEEP.',
@@ -454,10 +454,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-5.3',
     number: 17,
     act: 5,
-    actTitle: 'ACT 05: MUTU, SUHU & PENUANGAN',
-    sceneCode: 'SCENE 5.3',
+    actTitle: 'MUTU, SUHU & PENUANGAN',
+    sceneCode: 'LANGKAH 17',
     title: 'Preheating Ladel & Tapping Hidrolik (Reaksi FeSiMg)',
-    sopReference: 'Tahap 5.3 • Penuangan Logam Cair dari Tungku ke Ladel (Tapping)',
+    sopReference: 'Penuangan Logam Cair dari Tungku ke Ladel (Tapping)',
     instruction: 'Pastikan daya tetap di posisi Holding (<= 40 kW), posisikan ladel preheated di depan moncong tanur, lalu miringkan tanur untuk menuang logam cair ke dalam ladel.',
     objective: 'Daya tetap aman di Holding (<= 40 kW), ladel terisi >= 60%, dan logam cair berpindah dari tanur ke ladel.',
     clue: 'Pastikan potensio sudah diturunkan ke ~35 kW, posisikan ladel di depan tungku, lalu tahan tombol TUANG pada remot memiringkan tungku (COB-61).',
@@ -471,13 +471,13 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-5.4',
     number: 18,
     act: 5,
-    actTitle: 'ACT 05: MUTU, SUHU & PENUANGAN',
-    sceneCode: 'SCENE 5.4',
+    actTitle: 'MUTU, SUHU & PENUANGAN',
+    sceneCode: 'LANGKAH 18',
     title: 'Penuangan Kontinu dari Ladel ke 1 Cetakan Pasir & Kembalikan Ladel ke Posisi Semula',
-    sopReference: 'Tahap 5.4 • Penuangan Logam Cair dari Ladel ke Cetakan Pasir & Parkir Kembali Ladel',
-    instruction: 'Bawa ladel ke area cetakan, tuang kontinu ke 1 cetakan pasir tunggal hingga penuh (100%), tegakkan kembali ladel, lalu wajib kembalikan ladel ke posisi semula (Area Standby [X: 4.0m, Z: 0.0m]) menggunakan 6 tombol arah pada Remot Crane.',
+    sopReference: 'Penuangan Logam Cair dari Ladel ke Cetakan Pasir & Parkir Kembali Ladel',
+    instruction: 'Bawa ladel ke cetakan pasir di kanan-depan tanur [X: 2.2m, Z: 4.8m], tuang kontinu ke 1 cetakan pasir tunggal hingga penuh (100%), tegakkan kembali ladel, lalu wajib kembalikan ladel ke posisi semula (Area Standby [X: 4.0m, Z: 0.0m]) menggunakan 6 tombol arah pada Remot Crane.',
     objective: 'Cetakan pasir tunggal terisi 100% kontinu dan ladel telah dikembalikan ke posisi semula (Area Standby).',
-    clue: 'Posisikan crane di atas cetakan tunggal, putar roda kemudi (handwheel) ladel untuk menuang hingga 100%, tegakkan ladel ke 0°, lalu tekan 6 tombol arah pada Remot Crane F24-6D (TROLLEY L ◀ / BRIDGE) untuk menggeser ladel kembali ke posisi semula di Area Standby (X: 4.0m, Z: 0.0m).',
+    clue: 'Posisikan crane di atas cetakan tunggal [X: 2.2m, Z: 4.8m] (Bridge FWD + Trolley R), putar roda kemudi (handwheel) ladel untuk menuang hingga 100%, tegakkan ladel ke 0°, lalu tekan tombol arah pada Remot Crane F24-6D untuk menggeser ladel kembali ke posisi semula di Area Standby (X: 4.0m, Z: 0.0m).',
     metallurgyNote: 'Penuangan wajib kontinu tanpa henti untuk mencegah cacat sambungan dingin (cold shut) dan misrun, lalu ladel wajib diparkir kembali ke area aman agar jalur kerja bebas bahaya.',
     targetPreset: 'mold-gear',
     actionKey: 'action_pour_mold',
@@ -485,15 +485,15 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     points: 5,
   },
 
-  // ACT 06: MEMATIKAN MESIN & PENDINGINAN PASCA-OPERASI
+  // BAGIAN 6: MEMATIKAN MESIN & PENDINGINAN PASCA-OPERASI
   {
     id: 'sc-6.1',
     number: 19,
     act: 6,
-    actTitle: 'ACT 06: PROSEDUR MEMATIKAN & PENDINGINAN',
-    sceneCode: 'SCENE 6.1-6.4',
+    actTitle: 'PROSEDUR MEMATIKAN & PENDINGINAN',
+    sceneCode: 'LANGKAH 19',
     title: 'Prosedur Mematikan Mesin (Potensio 0, AC OFF, Cooling Tower, Breaker Utama)',
-    sopReference: 'Tahap 6.1 • Pemadaman Berurutan Sistem Daya Tanur',
+    sopReference: 'Pemadaman Berurutan Sistem Daya Tanur',
     instruction: 'Turunkan potensio ke 0 kW -> tekan tombol merah AC OFF -> matikan Box Tuas Cooling Tower & Box Panel Breaker Utama (Biarkan Pompa Cooling tetap ON!).',
     objective: 'Daya tanur mati berurutan tanpa beban, jalur pompa pendingin koil tetap terjaga aktif.',
     clue: 'Ikuti urutan pemadaman di panel oranye & box dinding: Potensio 0 kW, tombol AC OFF, Tuas Cooling Tower OFF, Breaker Utama OFF.',
@@ -507,10 +507,10 @@ export const STORYBOARD_SCENES: StoryboardScene[] = [
     id: 'sc-6.2',
     number: 20,
     act: 6,
-    actTitle: 'ACT 06: PROSEDUR MEMATIKAN & PENDINGINAN',
-    sceneCode: 'SCENE 6.5',
+    actTitle: 'PROSEDUR MEMATIKAN & PENDINGINAN',
+    sceneCode: 'LANGKAH 20',
     title: 'Sirkulasi Pompa Cooling Pasca-Peleburan ± 5 Jam (Time-Lapse)',
-    sopReference: 'Tahap 6.2 • Pendinginan Akhir Koil & Pemadaman Pompa',
+    sopReference: 'Pendinginan Akhir Koil & Pemadaman Pompa',
     instruction: 'Jalankan time-lapse sirkulasi pompa pendingin selama ± 5 jam hingga suhu koil < 45°C, lalu turunkan tuas Box Saklar Pompa Cooling ke OFF.',
     objective: 'Pendinginan refraktori dan koil selesai aman, tuas pompa dimatikan, modul selesai.',
     clue: 'Klik opsi Pertahankan Pompa Pendingin ± 5 Jam (Time-Lapse), lalu klik Box Tuas Saklar Pompa Cooling di dinding untuk mematikannya.',
@@ -530,6 +530,11 @@ export interface StudentScoreRubric {
   qualityPouring: number;    // Max 20
   shutdownCooling: number;   // Max 15
   completedSopCount: number; // 0..20
+  missedSopCount: number;    // 0..20
+  missedStepNumbers: number[];
+  missedSopPointsLost: number;
+  sopViolationCount: number;
+  sopSequencePenaltyPoints: number;
   totalSopCount: number;     // 20
   isAllSopCompleted: boolean;
   hasCriticalK3Violation: boolean;
@@ -544,6 +549,7 @@ export const calculateStudentScore = (
     thermalShock?: boolean;
     coldShut?: boolean;
     criticalK3Violation?: boolean;
+    sopSequenceViolations?: number;
   } = {}
 ): StudentScoreRubric => {
   let k3JobOrder = 0;
@@ -553,6 +559,8 @@ export const calculateStudentScore = (
   let qualityPouring = 0;
   let shutdownCooling = 0;
   let completedSopCount = 0;
+  let missedSopPointsLost = 0;
+  const missedStepNumbers: number[] = [];
 
   STORYBOARD_SCENES.forEach((scene) => {
     if (completedSteps[scene.number]) {
@@ -577,18 +585,35 @@ export const calculateStudentScore = (
           shutdownCooling += scene.points;
           break;
       }
+    } else {
+      missedStepNumbers.push(scene.number);
+      missedSopPointsLost += scene.points;
     }
   });
 
-  // Apply penalties if any
+  // Apply technical quality penalties if any
   if (penalties.formulaMismatch) formulaMelting = Math.max(0, formulaMelting - 6);
   if (penalties.thermalShock) powerPreheat = Math.max(0, powerPreheat - 4);
   if (penalties.coldShut) qualityPouring = Math.max(0, qualityPouring - 5);
 
+  // Apply SOP sequence discipline penalty (-2 points per out-of-order attempt, capped at 10 points)
+  const sopViolationCount = Math.max(0, Math.floor(penalties.sopSequenceViolations ?? 0));
+  const sopSequencePenaltyPoints = Math.min(10, sopViolationCount * 2);
+
   const totalSopCount = STORYBOARD_SCENES.length;
+  const missedSopCount = totalSopCount - completedSopCount;
   const isAllSopCompleted = completedSopCount === totalSopCount;
   const hasCriticalK3Violation = Boolean(penalties.criticalK3Violation);
-  const rawTotalScore = k3JobOrder + coolingSequential + powerPreheat + formulaMelting + qualityPouring + shutdownCooling;
+  const rawTotalScore = Math.max(
+    0,
+    k3JobOrder +
+      coolingSequential +
+      powerPreheat +
+      formulaMelting +
+      qualityPouring +
+      shutdownCooling -
+      sopSequencePenaltyPoints
+  );
   const totalScore = hasCriticalK3Violation ? 0 : rawTotalScore;
   // Cumulative pass gate: all 20 SOP steps must be completed (100%) with zero fatal K3 violation and KKM >= 75
   const isPassed = isAllSopCompleted && !hasCriticalK3Violation && totalScore >= 75;
@@ -601,6 +626,11 @@ export const calculateStudentScore = (
     qualityPouring,
     shutdownCooling,
     completedSopCount,
+    missedSopCount,
+    missedStepNumbers,
+    missedSopPointsLost,
+    sopViolationCount,
+    sopSequencePenaltyPoints,
     totalSopCount,
     isAllSopCompleted,
     hasCriticalK3Violation,

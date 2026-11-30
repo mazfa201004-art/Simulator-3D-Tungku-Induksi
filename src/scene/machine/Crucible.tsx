@@ -119,7 +119,7 @@ export const Crucible: React.FC<CrucibleProps> = ({
           .getState()
           .setActiveHoverObject(
             st.currentSopStepIndex === 12 || (st.isAlloyVerified && st.chargingStep < 3)
-              ? 'Krusibel Tanur Induksi - Klik untuk Simulasi Pemuatan Bahan 3 Tahap (Adegan 13)'
+              ? 'Krusibel Tanur Induksi - Klik untuk Simulasi Pemuatan Bahan 3 Lapis (Langkah 13)'
               : 'Krusibel Refraktori Tanur (Klik Titik Reticle 3D untuk Pindai)'
           );
       }}
@@ -153,7 +153,7 @@ export const Crucible: React.FC<CrucibleProps> = ({
       </mesh>
 
       {/* ===================================================================== */}
-      {/* 4. INTERACTIVE 3D INSPECTION HOTSPOTS (ADEGAN 1.3)                    */}
+      {/* 4. INTERACTIVE 3D INSPECTION HOTSPOTS (LANGKAH 3)                    */}
       {/* ===================================================================== */}
       {showHotspots && (
         <group name="Crucible_3D_Inspection_Hotspots">

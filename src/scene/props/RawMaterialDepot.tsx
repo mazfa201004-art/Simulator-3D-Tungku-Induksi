@@ -581,7 +581,7 @@ const StationFloorScaleAndSkip: React.FC<{
             KERANJANG MUAT 3 TAHAP (250 KG)
           </Text>
           <Text position={[0, -0.055, 0]} fontSize={0.030} color="#38bdf8" fontWeight="bold">
-            KLIK UNTUK SIMULASI PEMUATAN 3 TAHAP (ADEGAN 13)
+            KLIK UNTUK SIMULASI PEMUATAN 3 LAPIS (LANGKAH 13)
           </Text>
         </group>
       </group>
@@ -604,7 +604,7 @@ const StationFloorScaleAndSkip: React.FC<{
             DRYING BIN (SORTIR SKRAP)
           </Text>
           <Text position={[0, -0.02, 0]} fontSize={0.030} color="#fde047" fontWeight="bold">
-            {scrapSortedDry ? '✓ SKRAP 100% KERING & BEBAS OLI' : 'KLIK SORTIR AIR & OLI (ADEGAN 12)'}
+            {scrapSortedDry ? '✓ SKRAP 100% KERING & BEBAS OLI' : 'KLIK SORTIR AIR & OLI (LANGKAH 12)'}
           </Text>
         </group>
       </group>
@@ -1338,7 +1338,7 @@ export const RawMaterialDepot: React.FC<RawMaterialDepotProps> = ({ isLiteMode =
             onClick={handleOpenSequentialCharging}
             onPointerOver={(e) => {
               e.stopPropagation();
-              setActiveHoverObject('Keranjang Muat (Skip Bucket) 250 kg - Klik untuk Simulasi Pemuatan 3 Tahap (Adegan 13)');
+              setActiveHoverObject('Keranjang Muat (Skip Bucket) 250 kg - Klik untuk Simulasi Pemuatan 3 Lapis (Langkah 13)');
             }}
             onPointerOut={() => setActiveHoverObject(null)}
           >
@@ -1381,7 +1381,7 @@ export const RawMaterialDepot: React.FC<RawMaterialDepotProps> = ({ isLiteMode =
           onClick={handleSortScrapBin}
           onPointerOver={(e) => {
             e.stopPropagation();
-            setActiveHoverObject('Drying Bin • Karantina Skrap Basah (Klik untuk Sortir Skrap Bebas Air - Adegan 4.2)');
+            setActiveHoverObject('Drying Bin • Karantina Skrap Basah (Klik untuk Sortir Skrap Bebas Air - Langkah 12)');
           }}
           onPointerOut={() => setActiveHoverObject(null)}
         >
@@ -1398,7 +1398,7 @@ export const RawMaterialDepot: React.FC<RawMaterialDepotProps> = ({ isLiteMode =
               DRYING BIN (SKRAP BASAH)
             </Text>
             <Text position={[0, -0.02, 0]} fontSize={0.035} color="#fde047" fontWeight="bold">
-              {scrapSortedDry ? '✓ SKRAP 100% KERING AMAN' : 'KLIK SORTIR BEBAS AIR (ADEGAN 4.2)'}
+              {scrapSortedDry ? '✓ SKRAP 100% KERING AMAN' : 'KLIK SORTIR BEBAS AIR (LANGKAH 12)'}
             </Text>
           </group>
         </group>

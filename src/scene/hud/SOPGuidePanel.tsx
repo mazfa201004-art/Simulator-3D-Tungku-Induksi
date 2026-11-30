@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSimStore, SOP_STEPS, JOB_ORDER_PRESETS, canTriggerQuickMelt60s } from '../../store/useSimStore';
+import { SOP_PROVISION_GUIDES } from '../../sim/sopStepGuides';
 import { inductionAudio } from '../fx/InductionAudio';
 import { useViewportProfile } from './useViewportProfile';
 
@@ -27,7 +28,7 @@ const Step18TelemetryCard: React.FC = React.memo(() => {
       }}
     >
       <div style={{ fontSize: '10px', fontWeight: 800, color: '#38bdf8', letterSpacing: '0.03em' }}>
-        SYARAT PENYELESAIAN ADEGAN 18 (2 TAHAP WAJIB):
+        SYARAT PENYELESAIAN LANGKAH 18 (2 PROSEDUR WAJIB):
       </div>
 
       {/* Sub-step 1: Pouring into Single Sand Mold */}
@@ -243,8 +244,8 @@ export const SOPGuidePanel: React.FC = () => {
         width: isShortLandscape ? '265px' : 'min(295px, calc(100vw - 16px))',
         maxWidth: 'calc(100vw - 16px)',
         maxHeight: isShortLandscape
-          ? (isAllApdEquipped ? 'calc(100dvh - 214px)' : 'calc(100dvh - 248px)')
-          : (isAllApdEquipped ? '44dvh' : '38dvh'),
+          ? (isAllApdEquipped ? 'calc(100dvh - 146px)' : 'calc(100dvh - 180px)')
+          : (isAllApdEquipped ? '52dvh' : '46dvh'),
         display: 'flex',
         flexDirection: 'column',
         zIndex: 90,
@@ -311,7 +312,7 @@ export const SOPGuidePanel: React.FC = () => {
                 {isMobile ? 'PANDUAN PRAKTIKUM' : 'PANDUAN PRAKTIKUM PELEBURAN'}
               </div>
               <div style={{ fontSize: isMobile ? '9px' : '10px', color: '#94a3b8' }}>
-                Adegan {currentStep.number} / {SOP_STEPS.length}
+                Langkah {currentStep.number} / {SOP_STEPS.length}
               </div>
             </div>
           </div>
@@ -370,7 +371,7 @@ export const SOPGuidePanel: React.FC = () => {
         {/* Overall Progress Bar */}
         <div style={{ padding: isMobile ? '5px 10px' : '8px 14px', background: 'rgba(15, 23, 42, 0.7)', borderBottom: '1px solid rgba(51, 65, 85, 0.4)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: isMobile ? '9px' : '10px', color: '#cbd5e1', marginBottom: '3px' }}>
-            <span>{isMobile ? `Progres (${totalCompleted}/${SOP_STEPS.length})` : `Kemajuan Praktikum (${totalCompleted}/${SOP_STEPS.length} Adegan Terverifikasi)`}</span>
+            <span>{isMobile ? `Progres (${totalCompleted}/${SOP_STEPS.length})` : `Kemajuan Praktikum (${totalCompleted}/${SOP_STEPS.length} Langkah Terverifikasi)`}</span>
             <span style={{ fontWeight: 800, color: progressPercent >= 75 ? '#4ade80' : '#38bdf8' }}>{progressPercent}% (KKM 75%)</span>
           </div>
           <div style={{ height: isMobile ? '4px' : '6px', background: 'rgba(51, 65, 85, 0.6)', borderRadius: '3px', overflow: 'hidden' }}>
@@ -397,7 +398,7 @@ export const SOPGuidePanel: React.FC = () => {
               maxHeight: isShortLandscape
                 ? undefined
                 : isMobile
-                  ? (isAllApdEquipped ? 'calc(44dvh - 76px)' : 'calc(38dvh - 76px)')
+                  ? (isAllApdEquipped ? 'calc(52dvh - 76px)' : 'calc(46dvh - 76px)')
                   : (isAllApdEquipped ? 'calc(100dvh - 220px)' : 'calc(100dvh - 280px)'),
               overflowY: 'auto',
               overscrollBehavior: 'contain',
@@ -418,7 +419,7 @@ export const SOPGuidePanel: React.FC = () => {
               }}
             >
               <span style={{ fontSize: '11px', fontWeight: 800, color: '#facc15' }}>
-                BABAK {currentStep.act}: {currentStep.actTitle}
+                BAGIAN {currentStep.act}: {currentStep.actTitle}
               </span>
               <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 700 }}>
                 +{currentStep.points} POIN
@@ -472,7 +473,7 @@ export const SOPGuidePanel: React.FC = () => {
                       minHeight: isMobile ? '24px' : '34px',
                       justifyContent: 'center',
                     }}
-                    title={`Adegan ${s.number}: ${s.title}`}
+                    title={`Langkah ${s.number}: ${s.title}`}
                   >
                     <span>{s.number}</span>
                     {!isMobile && <span style={{ fontSize: '8px' }}>{isDone ? '✓' : '•'}</span>}
@@ -504,7 +505,7 @@ export const SOPGuidePanel: React.FC = () => {
                     borderRadius: '4px',
                   }}
                 >
-                  ADEGAN {currentStep.number} / {SOP_STEPS.length}
+                  LANGKAH {currentStep.number} / {SOP_STEPS.length}
                 </span>
 
                 <span
@@ -559,6 +560,127 @@ export const SOPGuidePanel: React.FC = () => {
                 <span style={{ fontWeight: 800, color: '#facc15', flexShrink: 0 }}>Kriteria:</span>
                 <span>{currentStep.objective}</span>
               </div>
+
+              {/* GBPM BAGIAN 3: CARA & KETENTUAN RESMI SOP PT. COPPAL UTAMA INDOMELT */}
+              {(() => {
+                const prov = SOP_PROVISION_GUIDES[currentStep.number];
+                if (!prov) return null;
+                return (
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      padding: isMobile ? '8px 9px' : '9px 10px',
+                      borderRadius: '7px',
+                      backgroundColor: '#0f172a',
+                      border: '1px solid #334155',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '10px', fontWeight: 800, color: '#fbbf24', letterSpacing: '0.03em' }}>
+                        CARA &amp; KETENTUAN SOP ({prov.tahapCode.toUpperCase()})
+                      </span>
+                      <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#94a3b8' }}>
+                        Standar Operasional Resmi
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        backgroundColor: '#1e293b',
+                        border: '1px solid #334155',
+                        borderRadius: '5px',
+                        padding: '6px 8px',
+                        fontSize: '10.5px',
+                        lineHeight: 1.4,
+                        color: '#f8fafc',
+                      }}
+                    >
+                      <strong style={{ color: '#38bdf8' }}>Cara: </strong>
+                      {prov.cara}
+                    </div>
+
+                    <div
+                      style={{
+                        backgroundColor: '#0b1220',
+                        border: '1px solid #334155',
+                        borderRadius: '5px',
+                        padding: '6px 8px',
+                        fontSize: '10.5px',
+                        lineHeight: 1.4,
+                        color: '#e2e8f0',
+                      }}
+                    >
+                      <div style={{ fontWeight: 800, color: '#fbbf24', marginBottom: '3px', fontSize: '10px' }}>
+                        Ketentuan (Taati ketentuannya harus):
+                      </div>
+                      <ol style={{ margin: 0, paddingLeft: '16px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        {prov.ketentuan.map((rule, rIdx) => (
+                          <li key={rIdx}>{rule}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* ADEGAN 4: 2-STAGE CHECKLIST (MANOMETER APAR 16.5 BAR + VERIFIKASI E-STOP DI KABINET) */}
+              {currentStep.number === 4 && (() => {
+                const { aparVerified, emergencyVerified, emergencyTripped } = useSimStore.getState();
+                const isEstopOk = !emergencyTripped && emergencyVerified;
+                return (
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      padding: '9px 10px',
+                      borderRadius: '7px',
+                      backgroundColor: '#0f172a',
+                      border: '1px solid #38bdf8',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '5px',
+                    }}
+                  >
+                    <div style={{ fontSize: '10px', fontWeight: 800, color: '#38bdf8' }}>
+                      SYARAT WAJIB LANGKAH 4 (PERIKSA KEDUA ALAT):
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        padding: '5px 8px',
+                        borderRadius: '5px',
+                        backgroundColor: aparVerified ? 'rgba(16, 185, 129, 0.16)' : '#1e293b',
+                        border: `1px solid ${aparVerified ? '#22c55e' : '#475569'}`,
+                        fontSize: '10.5px',
+                        color: aparVerified ? '#4ade80' : '#e2e8f0',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <span>{aparVerified ? '✓ 1. Manometer APAR (16.5 Bar)' : '1. Periksa Tabung APAR di Dinding'}</span>
+                      <span>{aparVerified ? 'OK' : 'Belum'}</span>
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        padding: '5px 8px',
+                        borderRadius: '5px',
+                        backgroundColor: isEstopOk ? 'rgba(16, 185, 129, 0.16)' : '#1e293b',
+                        border: `1px solid ${isEstopOk ? '#22c55e' : '#f59e0b'}`,
+                        fontSize: '10.5px',
+                        color: isEstopOk ? '#4ade80' : '#fde68a',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <span>{isEstopOk ? '✓ 2. Tombol E-Stop Kabinet (Unlatched)' : '2. Cek Tombol E-Stop di Kabinet GW-IF'}</span>
+                      <span>{isEstopOk ? 'OK' : 'Wajib Cek'}</span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* ADEGAN 10: LIVE 15-SECOND PRE-HEATING COUNTDOWN INDICATOR */}
               {currentStep.number === 10 && (() => {
@@ -691,7 +813,7 @@ export const SOPGuidePanel: React.FC = () => {
                     }}
                   >
                     <div style={{ fontSize: '10px', fontWeight: 800, color: '#38bdf8', letterSpacing: '0.03em' }}>
-                      SYARAT PENYELESAIAN ADEGAN 16 (2 TAHAP WAJIB):
+                      SYARAT PENYELESAIAN LANGKAH 16 (2 PROSEDUR WAJIB):
                     </div>
 
                     <div

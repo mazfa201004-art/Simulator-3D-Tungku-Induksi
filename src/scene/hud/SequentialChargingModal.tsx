@@ -3,6 +3,7 @@ import { useSimStore } from '../../store/useSimStore';
 import { useViewportProfile } from './useViewportProfile';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
 import { inductionAudio } from '../fx/InductionAudio';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 /**
  * SequentialChargingModal (Adegan 13):
@@ -143,7 +144,7 @@ export const SequentialChargingModal: React.FC = () => {
                   letterSpacing: '0.06em',
                 }}
               >
-                ADEGAN 13 • SIMULASI PELAPISAN MUATAN KRUSIBEL 3 TAHAP
+                LANGKAH 13 • SIMULASI PELAPISAN MUATAN KRUSIBEL 3 LAPIS
               </span>
               <span
                 style={{
@@ -188,6 +189,10 @@ export const SequentialChargingModal: React.FC = () => {
           </button>
         </div>
 
+        <div style={{ padding: isMobile ? '8px 14px 0 14px' : '10px 22px 0 22px' }}>
+          <SopProvisionBanner stepNumber={13} defaultOpen={false} />
+        </div>
+
         {/* Prerequisite Warning if Scene 11 or 12 not done yet */}
         {(!isFormulaReady || !scrapSortedDry) && (
           <div
@@ -206,8 +211,8 @@ export const SequentialChargingModal: React.FC = () => {
           >
             <div style={{ fontSize: '11.5px', color: '#fef08a', fontWeight: 700 }}>
               {!isFormulaReady
-                ? '⚠️ Komposisi bahan (Adegan 11) belum ditimbang sesuai Job Order!'
-                : '⚠️ Skrap belum disortir bebas air & pelumas di Drying Bin (Adegan 12)!'}
+                ? '⚠️ Komposisi bahan (Langkah 11) belum ditimbang sesuai Job Order!'
+                : '⚠️ Skrap belum disortir bebas air & pelumas di Drying Bin (Langkah 12)!'}
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
               {!isFormulaReady && (
@@ -227,7 +232,7 @@ export const SequentialChargingModal: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  Buka Timbangan Formulasi (Adegan 11)
+                  Buka Timbangan Formulasi (Langkah 11)
                 </button>
               )}
               {!scrapSortedDry && (
@@ -247,7 +252,7 @@ export const SequentialChargingModal: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  Buka Meja Sortir Skrap Kering (Adegan 12)
+                  Buka Meja Sortir Skrap Kering (Langkah 12)
                 </button>
               )}
             </div>
@@ -538,8 +543,8 @@ export const SequentialChargingModal: React.FC = () => {
         >
           <div style={{ fontSize: '12px', fontWeight: 700, color: chargingStep >= 3 ? '#4ade80' : '#fbbf24' }}>
             {chargingStep >= 3
-              ? '✓ Seluruh 3 tahap pemuatan (250 kg) telah masuk ke dalam krusibel! Sekarang naikkan daya ke 150 kW di Kabinet Inverter (Adegan 14).'
-              : `Lakukan pemuatan berurutan Tahap 1 -> Tahap 2 -> Tahap 3 hingga krusibel terisi 250 kg.`}
+              ? '✓ Seluruh 3 lapis pemuatan (250 kg) telah masuk ke dalam krusibel! Sekarang naikkan daya ke 150 kW di Kabinet Inverter (Langkah 14).'
+              : `Lakukan pemuatan berurutan Lapis 1 -> Lapis 2 -> Lapis 3 hingga krusibel terisi 250 kg.`}
           </div>
 
           <button

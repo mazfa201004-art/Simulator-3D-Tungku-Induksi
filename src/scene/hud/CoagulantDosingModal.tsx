@@ -2,6 +2,7 @@ import React from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
 import { useViewportProfile } from './useViewportProfile';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 export const CoagulantDosingModal: React.FC = () => {
   const isCoagulantModalOpen = useSimStore((s) => s.isCoagulantModalOpen);
@@ -87,7 +88,7 @@ export const CoagulantDosingModal: React.FC = () => {
                 DOSING SERBUK KOAGULAN (DROSAN)
               </div>
               <div style={{ fontSize: isMobile ? '10px' : '11px', color: '#94a3b8' }}>
-                Parameter Takaran Pengikatan Terak (Adegan 15/20)
+                Parameter Takaran Pengikatan Terak (Langkah 15/20)
               </div>
             </div>
           </div>
@@ -113,6 +114,8 @@ export const CoagulantDosingModal: React.FC = () => {
 
         {/* Body Content */}
         <div style={{ padding: isMobile ? '12px 14px' : '18px', overflowY: 'auto', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: isMobile ? '10px' : '14px', pointerEvents: 'auto' }}>
+          <SopProvisionBanner stepNumber={15} defaultOpen={true} />
+
           {/* Dose Parameter Display */}
           <div
             style={{

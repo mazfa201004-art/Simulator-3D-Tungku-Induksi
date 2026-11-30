@@ -9,6 +9,7 @@ export const ReportCardModal: React.FC = () => {
   const isReportCardOpen = useSimStore((s) => s.isReportCardOpen);
   const setReportCardOpen = useSimStore((s) => s.setReportCardOpen);
   const sopStepCompletedMap = useSimStore((s) => s.sopStepCompletedMap);
+  const sopViolationCount = useSimStore((s) => s.sopViolationCount);
   const jobOrder = useSimStore((s) => s.jobOrder);
   const selectedFormula = useSimStore((s) => s.selectedFormula);
   const waterTripFault = useSimStore((s) => s.sim.waterTripFault);
@@ -19,6 +20,7 @@ export const ReportCardModal: React.FC = () => {
   const penalties = {
     formulaMismatch: selectedFormula !== null && selectedFormula !== jobOrder,
     criticalK3Violation: waterTripFault,
+    sopSequenceViolations: sopViolationCount,
   };
 
   const report = calculateStudentScore(sopStepCompletedMap, penalties);
@@ -292,6 +294,35 @@ export const ReportCardModal: React.FC = () => {
                 {report.shutdownCooling} Poin
               </td>
             </tr>
+
+            {(report.missedSopCount > 0 || report.sopSequencePenaltyPoints > 0) && (
+              <tr style={{ borderBottom: '1px solid rgba(239, 68, 68, 0.4)', backgroundColor: 'rgba(127, 29, 29, 0.22)' }}>
+                <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', fontWeight: 800, color: '#f87171' }}>!</td>
+                <td style={{ padding: isMobile ? '6px 6px' : '8px 10px' }}>
+                  <strong style={{ color: '#fca5a5' }}>Pengurangan Ketidakpatuhan Urutan &amp; Tahap SOP Terlewat</strong>
+                  <div style={{ fontSize: '10px', color: '#fecaca', marginTop: '2px', lineHeight: 1.4 }}>
+                    {report.missedSopCount > 0 && (
+                      <span>
+                        Langkah belum tuntas ({report.missedSopCount} langkah: Langkah {report.missedStepNumbers.join(', ')}) menghilangkan{' '}
+                        <strong>-{report.missedSopPointsLost} poin</strong>.{' '}
+                      </span>
+                    )}
+                    {report.sopSequencePenaltyPoints > 0 && (
+                      <span>
+                        Pelanggaran melompati interlock urutan SOP ({report.sopViolationCount}x percobaan) dikurangi{' '}
+                        <strong>-{report.sopSequencePenaltyPoints} poin</strong>.
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'center', fontWeight: 700, color: '#fca5a5' }}>
+                  Penalti SOP
+                </td>
+                <td style={{ padding: isMobile ? '6px 6px' : '8px 10px', textAlign: 'right', fontWeight: 800, color: '#f87171', fontFamily: 'monospace' }}>
+                  -{report.sopSequencePenaltyPoints} Poin
+                </td>
+              </tr>
+            )}
           </tbody>
           <tfoot>
             <tr style={{ backgroundColor: '#0f172a', fontWeight: 800 }}>
@@ -319,7 +350,7 @@ export const ReportCardModal: React.FC = () => {
           <button
             onClick={() => setReportCardOpen(false)}
             style={{
-              minHeight: isMobile ? '36px' : '44px',
+              minHeight: '44px',
               padding: isMobile ? '0 14px' : '0 18px',
               backgroundColor: '#334155',
               border: 'none',
@@ -336,7 +367,7 @@ export const ReportCardModal: React.FC = () => {
           <button
             onClick={handleRestart}
             style={{
-              minHeight: isMobile ? '36px' : '44px',
+              minHeight: '44px',
               padding: isMobile ? '0 16px' : '0 24px',
               backgroundColor: '#f59e0b',
               border: 'none',
@@ -347,7 +378,7 @@ export const ReportCardModal: React.FC = () => {
               cursor: 'pointer',
             }}
           >
-            🔄 ULANGI PRAKTIKUM DARI AWAL
+            ULANGI PRAKTIKUM DARI AWAL
           </button>
         </div>
       </div>

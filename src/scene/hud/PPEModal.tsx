@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
+import { APD_GUIDE_LIST } from '../../sim/apdGuides';
 import { inductionAudio } from '../fx/InductionAudio';
 import { useViewportProfile } from './useViewportProfile';
 
@@ -10,48 +11,26 @@ export const PPEModal: React.FC = () => {
   const toggleApdItem = useSimStore((s) => s.toggleApdItem);
   const { isMobile } = useViewportProfile();
 
+  useEffect(() => {
+    if (!isPpeModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPpeModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPpeModalOpen, setPpeModalOpen]);
+
   if (!isPpeModalOpen) return null;
 
   const countEquipped = Object.values(apdItems).filter(Boolean).length;
   const isAllEquipped = countEquipped === 5;
 
-  const ppeList = [
-    {
-      key: 'helmet' as const,
-      name: 'Helm Proyek Safety Kuning',
-      desc: 'Melindungi kepala dari benturan dan jatuhan material.',
-      equipped: apdItems.helmet,
-      icon: '🪖',
-    },
-    {
-      key: 'mask' as const,
-      name: 'Masker Respirator Cartridge & Kacamata Safety',
-      desc: 'Melindungi mata dan saluran pernapasan dari debu silika serta uap peleburan.',
-      equipped: apdItems.mask,
-      icon: '😷',
-    },
-    {
-      key: 'apron' as const,
-      name: 'Baju Coverall / Wearpack Pelindung Putih Bertudung',
-      desc: 'Melindungi seluruh tubuh operator dari paparan debu pengecoran dan percikan.',
-      equipped: apdItems.apron,
-      icon: '🦺',
-    },
-    {
-      key: 'gloves' as const,
-      name: 'Sarung Tangan Kerja Abu-Abu Gelap',
-      desc: 'Melindungi telapak dan jari tangan saat mengoperasikan peralatan tanur.',
-      equipped: apdItems.gloves,
-      icon: '🧤',
-    },
-    {
-      key: 'boots' as const,
-      name: 'Sepatu Boot Safety Kuning Bersol Hitam',
-      desc: 'Melindungi kaki dan betis operator di area lantai kerja pengecoran.',
-      equipped: apdItems.boots,
-      icon: '👢',
-    },
-  ];
+  const ppeList = APD_GUIDE_LIST.map((guide) => ({
+    ...guide,
+    equipped: apdItems[guide.category],
+  }));
 
   const handleToggle = (key: keyof typeof apdItems) => {
     inductionAudio.resume();
@@ -85,12 +64,15 @@ export const PPEModal: React.FC = () => {
       onClick={() => setPpeModalOpen(false)}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Kelengkapan 5 APD Peleburan Logam"
         style={{
           backgroundColor: '#1e293b',
           border: '2px solid #334155',
           borderRadius: '12px',
           width: '100%',
-          maxWidth: isMobile ? '460px' : '560px',
+          maxWidth: isMobile ? '460px' : '580px',
           maxHeight: '92dvh',
           overflowY: 'auto',
           padding: isMobile ? '12px 14px' : '20px',
@@ -115,7 +97,7 @@ export const PPEModal: React.FC = () => {
         >
           <div>
             <div style={{ fontSize: isMobile ? '10px' : '11px', fontWeight: 700, color: '#38bdf8', letterSpacing: '0.06em' }}>
-              SCENE 1.1 • KESELAMATAN & KESEHATAN KERJA (K3)
+              LANGKAH 1 • KESELAMATAN &amp; KESEHATAN KERJA (K3)
             </div>
             <h2 style={{ fontSize: isMobile ? '14px' : '17px', fontWeight: 800, margin: '2px 0 0' }}>
               LOCKER APD PELEBURAN LOGAM SUHU TINGGI
@@ -138,19 +120,20 @@ export const PPEModal: React.FC = () => {
         </div>
 
         <p style={{ fontSize: isMobile ? '11.5px' : '13px', color: '#cbd5e1', margin: isMobile ? '0 0 10px' : '0 0 16px', lineHeight: 1.4 }}>
-          Demi keselamatan kerja pada peleburan suhu tinggi, operator wajib
-          mengenakan seluruh APD tahan panas sebelum melangkah ke area tungku peleburan:
+          Sesuai standar K3 dan SOP PT. Coppal Utama Indomelt, operator wajib
+          mengenakan seluruh 5 APD tahan panas sesuai cara dan ketentuan pakainya:
         </p>
 
         {/* 5 Interactive APD Items */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '7px' : '10px', marginBottom: isMobile ? '12px' : '20px' }}>
           {ppeList.map((item) => (
             <button
-              key={item.key}
-              onClick={() => handleToggle(item.key)}
+              key={item.category}
+              type="button"
+              onClick={() => handleToggle(item.category)}
               style={{
                 display: 'flex',
-                alignItems: 'center',
+                alignItems: 'flex-start',
                 gap: '12px',
                 padding: '12px 14px',
                 backgroundColor: item.equipped ? 'rgba(34, 197, 94, 0.12)' : '#0f172a',
@@ -162,12 +145,36 @@ export const PPEModal: React.FC = () => {
                 minHeight: '44px',
               }}
             >
-              <span style={{ fontSize: '24px' }}>{item.icon}</span>
+              <span
+                style={{
+                  minWidth: '28px',
+                  height: '28px',
+                  borderRadius: '6px',
+                  backgroundColor: item.equipped ? '#22c55e' : '#1e293b',
+                  border: `1px solid ${item.equipped ? '#22c55e' : '#475569'}`,
+                  color: item.equipped ? '#0f172a' : '#f59e0b',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  flexShrink: 0,
+                  marginTop: '2px',
+                }}
+              >
+                {item.orderNumber}
+              </span>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: '13px', fontWeight: 700, color: item.equipped ? '#4ade80' : '#f8fafc' }}>
-                  {item.name}
+                  {item.title}
                 </div>
-                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>{item.desc}</div>
+                <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: '3px', lineHeight: 1.4 }}>
+                  <strong style={{ color: '#38bdf8' }}>Cara:</strong> {item.cara}
+                </div>
+                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '3px', lineHeight: 1.4 }}>
+                  {item.modalSummary}
+                </div>
               </div>
               <div
                 style={{
@@ -181,6 +188,8 @@ export const PPEModal: React.FC = () => {
                   justifyContent: 'center',
                   fontWeight: 900,
                   fontSize: '14px',
+                  flexShrink: 0,
+                  marginTop: '2px',
                 }}
               >
                 {item.equipped ? '✓' : ''}
@@ -197,6 +206,7 @@ export const PPEModal: React.FC = () => {
               : 'Pasang semua 5 APD untuk melanjutkan praktikum.'}
           </div>
           <button
+            type="button"
             onClick={handleFinish}
             disabled={!isAllEquipped}
             style={{
@@ -205,13 +215,13 @@ export const PPEModal: React.FC = () => {
               backgroundColor: isAllEquipped ? '#22c55e' : '#475569',
               border: 'none',
               borderRadius: '6px',
-              color: isAllEquipped ? '#0f172a' : '#94a3b8',
+              color: isAllEquipped ? '#0f172a' : '#cbd5e1',
               fontSize: '13px',
               fontWeight: 800,
               cursor: isAllEquipped ? 'pointer' : 'not-allowed',
             }}
           >
-            SELESAI & PAKAI APD
+            SELESAI &amp; PAKAI APD
           </button>
         </div>
       </div>

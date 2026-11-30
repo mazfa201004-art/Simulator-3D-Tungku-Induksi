@@ -132,7 +132,7 @@ export const LauncherScreen: React.FC = () => {
               lineHeight: isMobile ? 1.38 : 1.5,
             }}
           >
-            Fakultas Pendidikan Teknik dan Industri, Universitas Pendidikan Indonesia. Simulasi praktikum virtual berbasis 20 adegan SOP industri dan evaluasi nilai otomatis (KKM 75 poin).
+            Fakultas Pendidikan Teknik dan Industri, Universitas Pendidikan Indonesia. Simulasi praktikum virtual berbasis 20 langkah SOP industri dan evaluasi nilai otomatis (KKM 75 poin).
           </p>
         </header>
 

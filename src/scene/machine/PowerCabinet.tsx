@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
@@ -90,9 +90,20 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
   const masterPowerOn = useSimStore((s) => s.masterPowerOn);
   const transformerBreakerOn = useSimStore((s) => s.transformerBreakerOn);
   const emergencyTripped = useSimStore((s) => s.emergencyTripped);
+  const emergencyVerified = useSimStore((s) => s.emergencyVerified);
+  const selectedObjectGuide = useSimStore((s) => s.selectedObjectGuide);
   const setActiveHoverObject = useSimStore((s) => s.setActiveHoverObject);
 
   const isCabinetEnergized = transformerBreakerOn && masterPowerOn;
+
+  // 3D anchor ref & projection scratch vector for 2-tap E-Stop callout
+  const estopGroupRef = useRef<THREE.Group>(null);
+  const estopProjVec = useMemo(() => new THREE.Vector3(), []);
+  const lastEstopAnchorRef = useRef<{ x: number; y: number; visible: boolean }>({
+    x: -999,
+    y: -999,
+    visible: false,
+  });
 
   // Cabinet controller menu state (display-only; operations happen in floating modal)
   const [controllerMenu] = useState<'FREQ' | 'TEMP' | 'POWER'>('FREQ');
@@ -122,9 +133,22 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
   const resetBtnCapRef = useRef<THREE.Group>(null);
   const [resetPressed] = useState(false);
 
-  useFrame((_, delta) => {
-    const { sim, coilOn } = useSimStore.getState();
+  useFrame((rootState, delta) => {
+    const { sim, coilOn, selectedObjectGuide: activeGuide, setObjectGuideAnchor } = useSimStore.getState();
     const effectivePower = isCabinetEnergized && !emergencyTripped && coilOn ? powerSetpoint : 0;
+
+    if (activeGuide === 'estop-cabinet' && estopGroupRef.current) {
+      estopGroupRef.current.getWorldPosition(estopProjVec);
+      estopProjVec.project(rootState.camera);
+      const isVisible = estopProjVec.z >= -1 && estopProjVec.z <= 1;
+      const sx = Math.round(((estopProjVec.x + 1) * 0.5) * rootState.size.width);
+      const sy = Math.round(((-estopProjVec.y + 1) * 0.5) * rootState.size.height);
+      const prev = lastEstopAnchorRef.current;
+      if (prev.visible !== isVisible || Math.abs(prev.x - sx) > 2 || Math.abs(prev.y - sy) > 2) {
+        lastEstopAnchorRef.current = { x: sx, y: sy, visible: isVisible };
+        setObjectGuideAnchor({ x: sx, y: sy, visible: isVisible });
+      }
+    }
 
     const safeDelta = Math.min(Math.max(delta, 0), 0.05);
 
@@ -245,7 +269,35 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
   const handleControllerButton = (_action: 'UP' | 'DOWN' | 'SET' | 'ENT', e: any) =>
     handleOpenCabinetModalOnly(e);
 
-  const handleEmergencyStop = (e: any) => handleOpenCabinetModalOnly(e);
+  const handleEmergencyStop = (e: any) => {
+    if (e?.stopPropagation) e.stopPropagation();
+    const st = useSimStore.getState();
+    if (st.isDragging3DControl || st.isLadlePouringToMold) return;
+    inductionAudio.resume();
+    inductionAudio.playClick();
+
+    // Live emergency cut-off if furnace is actively energized/heating
+    if (st.coilOn || st.ac1On || st.potensioKw > 0) {
+      st.triggerEmergencyStop();
+      st.setCabinetPanelModalOpen(true);
+      return;
+    }
+
+    // If E-Stop is currently latched/tripped, open cabinet modal to twist-release & reset
+    if (st.emergencyTripped) {
+      st.setCabinetPanelModalOpen(true);
+      return;
+    }
+
+    // Pre-operation inspection (Adegan 4): 1st click opens Cara & Ketentuan E-Stop callout; 2nd click verifies E-Stop!
+    if (st.selectedObjectGuide !== 'estop-cabinet') {
+      st.selectObjectGuide('estop-cabinet');
+      return;
+    }
+
+    st.verifyEmergencyStopOnly();
+    inductionAudio.playSuccess();
+  };
 
   const handleReset = (e: any) => handleOpenCabinetModalOnly(e);
 
@@ -1096,20 +1148,35 @@ export const PowerCabinet: React.FC<PowerCabinetProps> = ({
                 STOP
               </Text>
 
-              {/* Large Red Mushroom Head Pushbutton (Twist-to-Release) */}
+              {/* Large Red Mushroom Head Pushbutton (Twist-to-Release + Explicit Adegan 4 Verification) */}
               <group
+                ref={estopGroupRef}
+                name="INT_CabinetEStop3D"
                 onClick={handleEmergencyStop}
-                onPointerOver={() => {
+                onPointerOver={(e) => {
+                  e.stopPropagation();
                   if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
-                  setActiveHoverObject('Panel Tombol Kontrol GW-IF (Klik untuk Buka Layar Mengambang)');
+                  setActiveHoverObject(
+                    selectedObjectGuide === 'estop-cabinet'
+                      ? 'Tombol Emergency Stop (Klik Sekali Lagi untuk Verifikasi Siap / Unlatched)'
+                      : emergencyVerified
+                      ? 'Tombol Emergency Stop [✓ Terverifikasi Bebas / Unlatched]'
+                      : 'Tombol Emergency Stop GW-IF (Klik untuk Periksa Cara & Ketentuan E-Stop)'
+                  );
                 }}
-                onPointerOut={() => {
+                onPointerOut={(e) => {
+                  e.stopPropagation();
                   if (typeof document !== 'undefined') document.body.style.cursor = 'auto';
                   setActiveHoverObject(null);
                 }}
                 rotation={[0, 0, emergencyTripped ? -Math.PI / 4 : 0]}
                 position={[0, 0, emergencyTripped ? -0.005 : 0]}
               >
+                {/* Generous Hit Collider around 3D E-Stop Mushroom Cap */}
+                <mesh position={[0, 0, 0.015]}>
+                  <cylinderGeometry args={[0.042, 0.042, 0.040, 16]} />
+                  <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                </mesh>
                 {/* Yellow Safety Collar Sleeve */}
                 <mesh position={[0, 0, 0.005]} rotation={[Math.PI / 2, 0, 0]}>
                   <cylinderGeometry args={[0.018, 0.020, 0.007, 24]} />

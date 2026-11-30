@@ -19,8 +19,8 @@ interface SingleSandMoldProps {
  * - 1 Cetakan Pasir Sampel Produksi + 1 Pig Mold Kecil untuk Sisa Tuang
  */
 export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
-  position = [7.8, 0, 0.0],
-  rotation = [0, 0, 0],
+  position = [2.2, 0, 4.8],
+  rotation = [0, Math.PI, 0],
 }) => {
   const jobOrder = useSimStore((s) => s.jobOrder);
   const isReadyToSolidify = useSimStore((s) => s.singleMoldFillLevel >= 0.98);
@@ -435,8 +435,8 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
         intensity={0}
       />
 
-      {/* 6. Pig Mold (Cetakan Sisa Tuang Logam) Beside Single Sand Mold */}
-      <group position={[0, 0, -1.8]}>
+      {/* 6. Pig Mold (Cetakan Sisa Tuang Logam) Beside Single Sand Mold (World [3.7, 0, 4.8] when rotated PI) */}
+      <group position={[-1.5, 0, 0]}>
         <mesh position={[0, 0.08, 0]}>
           <boxGeometry args={[0.90, 0.16, 0.60]} />
           <meshStandardMaterial {...pigIronMat} />

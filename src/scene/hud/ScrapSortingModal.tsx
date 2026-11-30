@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { useViewportProfile } from './useViewportProfile';
 import { inductionAudio } from '../fx/InductionAudio';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 interface ScrapSampleItem {
   id: string;
@@ -223,7 +224,7 @@ export const ScrapSortingModal: React.FC = () => {
                   letterSpacing: '0.06em',
                 }}
               >
-                ADEGAN 12 • MEJA INSPEKSI &amp; SORTIR SKRAP K3
+                LANGKAH 12 • MEJA INSPEKSI &amp; SORTIR SKRAP K3
               </span>
               <span
                 style={{
@@ -278,6 +279,8 @@ export const ScrapSortingModal: React.FC = () => {
             gap: isMobile ? '10px' : '16px',
           }}
         >
+          <SopProvisionBanner stepNumber={12} defaultOpen={false} />
+
           {/* Why Must Scrap Be Free of Water & Lubricant Banner */}
           <div
             style={{

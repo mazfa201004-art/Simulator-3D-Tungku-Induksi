@@ -139,9 +139,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = () => {
       style={{
         position: 'fixed',
         left: 'calc(clamp(16px, 3.8vw, 34px) + env(safe-area-inset-left, 0px))',
-        bottom: isShortLandscape
-          ? 'calc(64px + env(safe-area-inset-bottom, 0px))'
-          : 'calc(74px + env(safe-area-inset-bottom, 0px))',
+        bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))',
         width: `${PAD_SIZE}px`,
         height: `${PAD_SIZE}px`,
         borderRadius: '50%',

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
 import { useViewportProfile } from './useViewportProfile';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 /**
  * AparInspectionModal: Pop-up kaca pembesar inspeksi Manometer Tekanan APAR (16.5 Bar Zona Hijau)
@@ -15,8 +16,7 @@ export const AparInspectionModal: React.FC = () => {
   const aparVerified = useSimStore((s) => s.aparVerified);
   const emergencyVerified = useSimStore((s) => s.emergencyVerified);
   const emergencyTripped = useSimStore((s) => s.emergencyTripped);
-  const resetEmergencyStop = useSimStore((s) => s.resetEmergencyStop);
-  const verifyEstopAndApar = useSimStore((s) => s.verifyEstopAndApar);
+  const verifyAparOnly = useSimStore((s) => s.verifyAparOnly);
   const isAparHeld = useSimStore((s) => s.isAparHeld);
   const setIsAparHeld = useSimStore((s) => s.setIsAparHeld);
   const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
@@ -39,10 +39,7 @@ export const AparInspectionModal: React.FC = () => {
   const handleVerifyReady = () => {
     inductionAudio.resume();
     inductionAudio.playClick();
-    if (emergencyTripped) {
-      resetEmergencyStop();
-    }
-    verifyEstopAndApar();
+    verifyAparOnly();
     inductionAudio.playSuccess();
   };
 
@@ -67,9 +64,9 @@ export const AparInspectionModal: React.FC = () => {
         width: isMobile ? 'min(320px, calc(100vw - 16px))' : '410px',
         maxWidth: isMobile ? 'calc(100vw - 16px)' : 'calc(100vw - 32px)',
         maxHeight: isShortLandscape
-          ? 'calc(100dvh - 96px)'
+          ? 'calc(100dvh - 54px)'
           : isCompactPortrait
-            ? 'min(92dvh, calc(100dvh - 138px))'
+            ? 'min(92dvh, calc(100dvh - 88px))'
             : 'calc(100dvh - 96px)',
         zIndex: 9998,
         pointerEvents: 'auto',
@@ -110,7 +107,7 @@ export const AparInspectionModal: React.FC = () => {
                 letterSpacing: '0.05em',
               }}
             >
-              INSPEKSI K3 • ADEGAN 4
+              INSPEKSI K3 • LANGKAH 4
             </span>
             <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 700 }}>
               MANOMETER APAR &amp; E-STOP
@@ -144,6 +141,8 @@ export const AparInspectionModal: React.FC = () => {
 
       {/* Body */}
       <div style={{ padding: '14px 16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <SopProvisionBanner stepNumber={4} defaultOpen={true} />
+
         {/* Close-up Manometer Dial SVG Card */}
         <div
           style={{
@@ -258,26 +257,52 @@ export const AparInspectionModal: React.FC = () => {
             <span style={{ color: '#94a3b8' }}>Kondisi Selang &amp; Corong Nozzle:</span>
             <span style={{ fontWeight: 700, color: '#4ade80' }}>✓ Bebas Retak &amp; Tidak Tersumbat</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
             <span style={{ color: '#94a3b8' }}>Status Tombol E-Stop Kabinet:</span>
-            <span style={{ fontWeight: 800, color: emergencyTripped ? '#f87171' : '#4ade80' }}>
-              {emergencyTripped ? '⚠️ TERKUNCI (Klik Verifikasi untuk Reset)' : '✓ BEBAS / UNLATCHED (SIAP)'}
+            <span
+              style={{
+                fontWeight: 800,
+                color: emergencyTripped ? '#f87171' : emergencyVerified ? '#4ade80' : '#fbbf24',
+                textAlign: 'right',
+              }}
+            >
+              {emergencyTripped
+                ? 'TERKUNCI (Reset di Kabinet GW-IF)'
+                : emergencyVerified
+                ? '✓ SUDAH DICEK DI KABINET (BEBAS)'
+                : 'BELUM DICEK (Periksa di Kabinet GW-IF)'}
             </span>
           </div>
         </div>
+
+        {!emergencyVerified && (
+          <div
+            style={{
+              background: '#1e293b',
+              border: '1.5px solid #f59e0b',
+              borderRadius: '8px',
+              padding: '8px 10px',
+              fontSize: '11px',
+              color: '#fde68a',
+              lineHeight: 1.4,
+            }}
+          >
+            <strong style={{ color: '#fbbf24' }}>Prosedur Berikutnya pada Langkah 4:</strong> Setelah tekanan APAR
+            terverifikasi, berjalanlah secara manual ke <strong>Kabinet Kontrol Oranye GW-IF</strong> di sebelah kiri
+            tanur untuk memeriksa dan memverifikasi <strong>Tombol Emergency Stop</strong> secara langsung.
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '6px' : '8px' }}>
           <button
             onClick={handleVerifyReady}
             style={{
-              minHeight: isMobile ? '38px' : '44px',
+              minHeight: '44px',
               padding: isMobile ? '8px 10px' : '10px 14px',
               borderRadius: '8px',
-              background: isBothVerified
-                ? 'rgba(22, 163, 74, 0.28)'
-                : 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
-              border: `1.5px solid ${isBothVerified ? '#4ade80' : '#86efac'}`,
+              background: aparVerified ? 'rgba(22, 163, 74, 0.28)' : '#15803d',
+              border: `1.5px solid ${aparVerified ? '#4ade80' : '#86efac'}`,
               color: '#ffffff',
               fontSize: isMobile ? '11px' : '12px',
               fontWeight: 800,
@@ -291,18 +316,20 @@ export const AparInspectionModal: React.FC = () => {
             <span>✓</span>
             <span>
               {isBothVerified
-                ? 'Tekanan APAR (16.5 Bar) & E-Stop Terverifikasi Siap'
-                : 'Catat & Verifikasi Tekanan APAR (16.5 Bar) & E-Stop'}
+                ? 'APAR (16.5 Bar) & E-Stop Lengkap Terverifikasi'
+                : aparVerified
+                ? 'Tekanan APAR (16.5 Bar) Tercatat (Lanjut Cek E-Stop di Kabinet)'
+                : 'Catat & Verifikasi Tekanan APAR (16.5 Bar)'}
             </span>
           </button>
 
           <button
             onClick={handleToggleHoldApar}
             style={{
-              minHeight: isMobile ? '36px' : '40px',
+              minHeight: '44px',
               padding: isMobile ? '6px 10px' : '8px 14px',
               borderRadius: '8px',
-              background: 'rgba(30, 41, 59, 0.9)',
+              background: '#1e293b',
               border: '1px solid #475569',
               color: '#e2e8f0',
               fontSize: isMobile ? '11px' : '11.5px',
@@ -310,7 +337,7 @@ export const AparInspectionModal: React.FC = () => {
               cursor: 'pointer',
             }}
           >
-            {isAparHeld ? '📥 Kembalikan Tabung APAR ke Dudukan Dinding' : '🧯 Ambil & Pegang Tabung APAR di Tangan'}
+            {isAparHeld ? 'Kembalikan Tabung APAR ke Dudukan Dinding' : 'Ambil & Pegang Tabung APAR di Tangan'}
           </button>
         </div>
       </div>

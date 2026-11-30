@@ -39,9 +39,6 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
   const tiltPermit = useSimStore((s) => s.tiltPermit);
   const masterPowerOn = useSimStore((s) => s.masterPowerOn);
   const emergencyTripped = useSimStore((s) => s.emergencyTripped);
-  const startTiltSystem = useSimStore((s) => s.startTiltSystem);
-  const stopTiltSystem = useSimStore((s) => s.stopTiltSystem);
-  const toggleTiltPermit = useSimStore((s) => s.toggleTiltPermit);
   const startTiltingForward = useSimStore((s) => s.startTiltingForward);
   const stopTiltingForward = useSimStore((s) => s.stopTiltingForward);
   const startTiltingBackward = useSimStore((s) => s.startTiltingBackward);
@@ -61,8 +58,27 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
   const [hoverStart, setHoverStart] = useState(false);
   const [hoverStop, setHoverStop] = useState(false);
   const [hoverTilt, setHoverTilt] = useState(false);
-  const [pressStart, setPressStart] = useState(false);
-  const [pressStop, setPressStop] = useState(false);
+
+  const handleOpenTiltModalOnly = (e?: any) => {
+    if (e?.stopPropagation) e.stopPropagation();
+    const st = useSimStore.getState();
+    if (st.isDragging3DControl || st.isLadlePouringToMold) return;
+    inductionAudio.resume();
+    inductionAudio.playClick();
+    st.setTiltControlModalOpen(true);
+  };
+
+  const handleBoxHoverOver = (e: any, label = 'Konsol Hidrolik Kemiringan Tanur (Klik Buka Panel Kontrol)') => {
+    e.stopPropagation();
+    document.body.style.cursor = 'pointer';
+    useSimStore.getState().setActiveHoverObject(label);
+  };
+
+  const handleBoxHoverOut = (e: any) => {
+    e.stopPropagation();
+    document.body.style.cursor = 'auto';
+    useSimStore.getState().setActiveHoverObject(null);
+  };
 
   const btnDownRef = useRef<THREE.Mesh>(null);
   const btnUpRef = useRef<THREE.Mesh>(null);
@@ -70,8 +86,41 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
   const btnStopRef = useRef<THREE.Mesh>(null);
   const tiltKnobRef = useRef<THREE.Group>(null);
   const meterNeedleRef = useRef<THREE.Mesh>(null);
+  const pendantAnchorRef = useRef<THREE.Group>(null);
+  const projVec = useMemo(() => new THREE.Vector3(), []);
+  const lastAnchorRef = useRef<{ x: number; y: number; visible: boolean }>({
+    x: -999,
+    y: -999,
+    visible: false,
+  });
 
-  useFrame((_, delta) => {
+  const handlePickupPendant = (e: any) => {
+    e.stopPropagation();
+    inductionAudio.resume();
+    inductionAudio.playClick();
+    const st = useSimStore.getState();
+    if (st.selectedObjectGuide !== 'tilt-pendant-holster') {
+      st.selectObjectGuide('tilt-pendant-holster');
+      return;
+    }
+    st.clearObjectGuide();
+    setIsRemoteHeld(true);
+  };
+
+  useFrame((rootState, delta) => {
+    const { selectedObjectGuide: activeGuide, setObjectGuideAnchor } = useSimStore.getState();
+    if (activeGuide === 'tilt-pendant-holster' && pendantAnchorRef.current) {
+      pendantAnchorRef.current.getWorldPosition(projVec);
+      projVec.project(rootState.camera);
+      const isVisible = projVec.z >= -1 && projVec.z <= 1;
+      const sx = Math.round(((projVec.x + 1) * 0.5) * rootState.size.width);
+      const sy = Math.round(((-projVec.y + 1) * 0.5) * rootState.size.height);
+      const prev = lastAnchorRef.current;
+      if (prev.visible !== isVisible || Math.abs(prev.x - sx) > 2 || Math.abs(prev.y - sy) > 2) {
+        lastAnchorRef.current = { x: sx, y: sy, visible: isVisible };
+        setObjectGuideAnchor({ x: sx, y: sy, visible: isVisible });
+      }
+    }
     const safeDelta = Math.min(Math.max(delta, 0), 0.05);
     // Dynamic needle deflection on analog meter (0 deg = left, 90 deg = right)
     if (meterNeedleRef.current) {
@@ -94,11 +143,11 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
       btnUpRef.current.position.z = THREE.MathUtils.lerp(btnUpRef.current.position.z, targetZ, btnAlpha);
     }
     if (btnStartRef.current) {
-      const targetZ = pressStart ? 0.002 : 0.006;
+      const targetZ = isConsolePowered ? 0.004 : 0.006;
       btnStartRef.current.position.z = THREE.MathUtils.lerp(btnStartRef.current.position.z, targetZ, btnAlpha);
     }
     if (btnStopRef.current) {
-      const targetZ = pressStop ? 0.002 : 0.006;
+      const targetZ = 0.006;
       btnStopRef.current.position.z = THREE.MathUtils.lerp(btnStopRef.current.position.z, targetZ, btnAlpha);
     }
     if (tiltKnobRef.current) {
@@ -161,13 +210,23 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
         </mesh>
 
         {/* Main Box Enclosure (Industrial RAL 7035 Light Grey Powder-Coated Steel) */}
-        <mesh position={[0, 0.14, 0]}>
+        <mesh
+          position={[0, 0.14, 0]}
+          onPointerDown={handleOpenTiltModalOnly}
+          onPointerOver={(e) => handleBoxHoverOver(e)}
+          onPointerOut={handleBoxHoverOut}
+        >
           <boxGeometry args={[0.38, 0.54, 0.18]} />
           <meshStandardMaterial color="#cbd5e1" metalness={0.65} roughness={0.35} />
         </mesh>
 
         {/* Front Hinged Door Plate with Beveled Seam Frame */}
-        <mesh position={[0, 0.14, 0.091]}>
+        <mesh
+          position={[0, 0.14, 0.091]}
+          onPointerDown={handleOpenTiltModalOnly}
+          onPointerOver={(e) => handleBoxHoverOver(e)}
+          onPointerOut={handleBoxHoverOut}
+        >
           <planeGeometry args={[0.36, 0.52]} />
           <meshStandardMaterial color="#e2e8f0" roughness={0.35} metalness={0.3} />
         </mesh>
@@ -183,7 +242,12 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
         {/* ======================================================================= */}
         {/* TOP: RECTANGULAR ANALOG POINTER METER (Sesuai Gambar 4)                 */}
         {/* ======================================================================= */}
-        <group position={[0, 0.28, 0.095]}>
+        <group
+          position={[0, 0.28, 0.095]}
+          onPointerDown={handleOpenTiltModalOnly}
+          onPointerOver={(e) => handleBoxHoverOver(e)}
+          onPointerOut={handleBoxHoverOut}
+        >
           {/* Black Outer Meter Bezel Housing */}
           <mesh>
             <boxGeometry args={[0.22, 0.13, 0.018]} />
@@ -304,31 +368,18 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
               position={[0, 0, 0.006]}
               rotation={[Math.PI / 2, 0, 0]}
               onPointerOver={(e) => {
-                e.stopPropagation();
                 setHoverStart(true);
-                document.body.style.cursor = 'pointer';
+                handleBoxHoverOver(e, 'Tombol START Hidrolik (Klik Buka Panel Box Putih)');
               }}
               onPointerOut={(e) => {
-                e.stopPropagation();
                 setHoverStart(false);
-                setPressStart(false);
-                document.body.style.cursor = 'auto';
+                handleBoxHoverOut(e);
               }}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                setPressStart(true);
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                startTiltSystem();
-              }}
-              onPointerUp={(e) => {
-                e.stopPropagation();
-                setPressStart(false);
-              }}
+              onPointerDown={handleOpenTiltModalOnly}
             >
               <cylinderGeometry args={[0.013, 0.013, 0.010, 24]} />
               <meshStandardMaterial
-                color={pressStart ? '#22c55e' : hoverStart ? '#16a34a' : '#15803d'}
+                color={hoverStart ? '#16a34a' : '#15803d'}
                 emissive="#22c55e"
                 emissiveIntensity={isConsolePowered ? 0.35 : 0.05}
                 roughness={0.25}
@@ -346,17 +397,9 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
             {/* Easy Click Hitbox */}
             <mesh
               position={[0, 0, 0.01]}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                setPressStart(true);
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                startTiltSystem();
-              }}
-              onPointerUp={(e) => {
-                e.stopPropagation();
-                setPressStart(false);
-              }}
+              onPointerOver={(e) => handleBoxHoverOver(e, 'Tombol START Hidrolik (Klik Buka Panel Box Putih)')}
+              onPointerOut={handleBoxHoverOut}
+              onPointerDown={handleOpenTiltModalOnly}
             >
               <boxGeometry args={[0.045, 0.045, 0.03]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -364,7 +407,12 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
           </group>
 
           {/* KANAN: Lampu Indikator Amber/Kuning (RUN) - BUKAN TOMBOL, Menyala saat sistem aktif */}
-          <group position={[0.01, 0, 0]}>
+          <group
+            position={[0.01, 0, 0]}
+            onPointerOver={(e) => handleBoxHoverOver(e)}
+            onPointerOut={handleBoxHoverOut}
+            onPointerDown={handleOpenTiltModalOnly}
+          >
             {/* Chrome Bezel Outer Ring */}
             <mesh rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.018, 0.020, 0.010, 24]} />
@@ -408,31 +456,18 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
               position={[0, 0, 0.006]}
               rotation={[Math.PI / 2, 0, 0]}
               onPointerOver={(e) => {
-                e.stopPropagation();
                 setHoverStop(true);
-                document.body.style.cursor = 'pointer';
+                handleBoxHoverOver(e, 'Tombol STOP Hidrolik (Klik Buka Panel Box Putih)');
               }}
               onPointerOut={(e) => {
-                e.stopPropagation();
                 setHoverStop(false);
-                setPressStop(false);
-                document.body.style.cursor = 'auto';
+                handleBoxHoverOut(e);
               }}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                setPressStop(true);
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                stopTiltSystem();
-              }}
-              onPointerUp={(e) => {
-                e.stopPropagation();
-                setPressStop(false);
-              }}
+              onPointerDown={handleOpenTiltModalOnly}
             >
               <cylinderGeometry args={[0.013, 0.013, 0.010, 24]} />
               <meshStandardMaterial
-                color={pressStop ? '#ef4444' : hoverStop ? '#dc2626' : '#b91c1c'}
+                color={hoverStop ? '#dc2626' : '#b91c1c'}
                 emissive="#dc2626"
                 emissiveIntensity={hoverStop ? 0.4 : 0.1}
                 roughness={0.25}
@@ -450,17 +485,9 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
             {/* Easy Click Hitbox */}
             <mesh
               position={[0, 0, 0.01]}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                setPressStop(true);
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                stopTiltSystem();
-              }}
-              onPointerUp={(e) => {
-                e.stopPropagation();
-                setPressStop(false);
-              }}
+              onPointerOver={(e) => handleBoxHoverOver(e, 'Tombol STOP Hidrolik (Klik Buka Panel Box Putih)')}
+              onPointerOut={handleBoxHoverOut}
+              onPointerDown={handleOpenTiltModalOnly}
             >
               <boxGeometry args={[0.045, 0.045, 0.03]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -478,21 +505,14 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
             <group
               ref={tiltKnobRef}
               onPointerOver={(e) => {
-                e.stopPropagation();
                 setHoverTilt(true);
-                document.body.style.cursor = 'pointer';
+                handleBoxHoverOver(e, 'Saklar Putar TILT (Klik Buka Panel Box Putih)');
               }}
               onPointerOut={(e) => {
-                e.stopPropagation();
                 setHoverTilt(false);
-                document.body.style.cursor = 'auto';
+                handleBoxHoverOut(e);
               }}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                toggleTiltPermit();
-              }}
+              onPointerDown={handleOpenTiltModalOnly}
             >
               {/* Black Knurled Knob Body */}
               <mesh position={[0, 0, 0.009]} rotation={[Math.PI / 2, 0, 0]}>
@@ -529,12 +549,9 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
             {/* Easy Click Hitbox */}
             <mesh
               position={[0, 0, 0.01]}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                toggleTiltPermit();
-              }}
+              onPointerOver={(e) => handleBoxHoverOver(e, 'Saklar Putar TILT (Klik Buka Panel Box Putih)')}
+              onPointerOut={handleBoxHoverOut}
+              onPointerDown={handleOpenTiltModalOnly}
             >
               <boxGeometry args={[0.045, 0.045, 0.03]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -612,6 +629,7 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
         {/* ======================================================================= */}
         {!isRemoteHeld && (
           <group
+            ref={pendantAnchorRef}
             name="INT_OrangeTiltPendant"
             position={[0.260, 0.02, 0.055]}
             rotation={[0, 0, 0]}
@@ -619,12 +637,7 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
             {/* Pick-up Hint Badge above Pendant */}
             <group
               position={[0, 0.17, 0]}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                setIsRemoteHeld(true);
-              }}
+              onPointerDown={handlePickupPendant}
               onPointerOver={(e) => {
                 e.stopPropagation();
                 document.body.style.cursor = 'pointer';
@@ -649,14 +662,9 @@ export const TiltControlBox: React.FC<TiltControlBoxProps> = ({
               <meshStandardMaterial color="#0f172a" roughness={0.8} />
             </mesh>
 
-            {/* Molded Orange ABS Enclosure Body (Click to pick up remote) */}
+            {/* Molded Orange ABS Enclosure Body (Click to preview Cara & Ketentuan then pick up) */}
             <mesh
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                inductionAudio.resume();
-                inductionAudio.playClick();
-                setIsRemoteHeld(true);
-              }}
+              onPointerDown={handlePickupPendant}
               onPointerOver={(e) => {
                 e.stopPropagation();
                 document.body.style.cursor = 'pointer';

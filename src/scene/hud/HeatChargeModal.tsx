@@ -3,6 +3,7 @@ import { useSimStore } from '../../store/useSimStore';
 import { useViewportProfile } from './useViewportProfile';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
 import { inductionAudio } from '../fx/InductionAudio';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 type ChargeFieldKey = 'pig' | 'steel' | 'return' | 'carb' | 'fesi' | 'femn' | 'fesimg';
 
@@ -193,7 +194,7 @@ export const HeatChargeModal: React.FC = () => {
     inductionAudio.playClank();
     inductionAudio.playSuccess();
     setStatusMessage(
-      '✓ Komposisi 250 kg sesuai Job Order berhasil diverifikasi! SOP 11 terceklis selesai. Selanjutnya lakukan Sortir Skrap Bebas Air (Adegan 12).'
+      '✓ Komposisi 250 kg sesuai Job Order berhasil diverifikasi! Langkah 11 terceklis selesai. Selanjutnya lakukan Sortir Skrap Bebas Air (Langkah 12).'
     );
   };
 
@@ -352,6 +353,8 @@ export const HeatChargeModal: React.FC = () => {
             gap: isMobile ? '10px' : '16px',
           }}
         >
+          <SopProvisionBanner stepNumber={11} defaultOpen={false} />
+
           {/* Metadata Cards Row */}
           <div
             style={{
@@ -1229,7 +1232,7 @@ export const HeatChargeModal: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  {scrapSortedDry ? '✓ Skrap Bebas Air & Oli' : '🗑️ 2. Sortir Skrap Kering (Adegan 12)'}
+                  {scrapSortedDry ? '✓ Skrap Bebas Air & Oli' : '🗑️ 2. Sortir Skrap Kering (Langkah 12)'}
                 </button>
 
                 <button

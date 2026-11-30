@@ -3,6 +3,7 @@ import { useSimStore } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
 import { LadleSteeringHUD } from './LadleSteeringHUD';
 import { useViewportProfile } from './useViewportProfile';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 const DIR_BUTTONS: Array<{
   axis: 'x' | 'y' | 'z';
@@ -26,6 +27,7 @@ const DIR_BUTTONS: Array<{
  */
 const CraneTelemetryStatus: React.FC = React.memo(() => {
   const cranePosition = useSimStore((s) => s.cranePosition);
+  const craneCollisionWarning = useSimStore((s) => s.craneCollisionWarning);
   const isMoldFull = useSimStore((s) => s.singleMoldFillLevel >= 0.90);
   const currentSopStepIndex = useSimStore((s) => s.currentSopStepIndex);
 
@@ -37,14 +39,17 @@ const CraneTelemetryStatus: React.FC = React.memo(() => {
     <div
       style={{
         width: '100%',
-        background:
-          needReturnAfterPour && isAtStandby
-            ? 'rgba(16, 185, 129, 0.22)'
-            : needReturnAfterPour && isMoldFull
-            ? 'rgba(245, 158, 11, 0.22)'
-            : '#0f172a',
-        border: `1px solid ${
-          needReturnAfterPour && isAtStandby
+        background: craneCollisionWarning
+          ? '#450a0a'
+          : needReturnAfterPour && isAtStandby
+          ? '#052e16'
+          : needReturnAfterPour && isMoldFull
+          ? '#422006'
+          : '#0f172a',
+        border: `1.5px solid ${
+          craneCollisionWarning
+            ? '#f87171'
+            : needReturnAfterPour && isAtStandby
             ? '#22c55e'
             : needReturnAfterPour && isMoldFull
             ? '#facc15'
@@ -64,7 +69,20 @@ const CraneTelemetryStatus: React.FC = React.memo(() => {
           X:{cranePosition[0].toFixed(1)} Y:{cranePosition[1].toFixed(1)} Z:{cranePosition[2].toFixed(1)}
         </span>
       </div>
-      {isMoldFull && (
+      {craneCollisionWarning && (
+        <div
+          role="alert"
+          style={{
+            marginTop: '3px',
+            fontWeight: 800,
+            color: '#fef08a',
+            lineHeight: 1.3,
+          }}
+        >
+          {craneCollisionWarning}
+        </div>
+      )}
+      {isMoldFull && !craneCollisionWarning && (
         <div
           style={{
             marginTop: '2px',
@@ -108,6 +126,7 @@ export const HeldCraneRemoteHUD: React.FC = () => {
     setCraneMoveDir('x', 0);
     setCraneMoveDir('y', 0);
     setCraneMoveDir('z', 0);
+    useSimStore.getState().setCraneCollisionWarning(null);
   }, [setCraneMoveDir]);
 
   useEffect(() => {
@@ -163,9 +182,7 @@ export const HeldCraneRemoteHUD: React.FC = () => {
       style={{
         position: 'fixed',
         bottom: isMobile
-          ? isShortLandscape
-            ? 'calc(64px + env(safe-area-inset-bottom, 0px))'
-            : 'calc(74px + env(safe-area-inset-bottom, 0px))'
+          ? 'calc(14px + env(safe-area-inset-bottom, 0px))'
           : '24px',
         right: isMobile ? 'max(8px, env(safe-area-inset-right, 0px))' : '24px',
         zIndex: 80,
@@ -379,6 +396,7 @@ export const HeldCraneRemoteHUD: React.FC = () => {
 
                 {/* Live Crane Coordinates & Return-to-Standby Guidance */}
                 <CraneTelemetryStatus />
+                <SopProvisionBanner stepNumber={18} compact={true} defaultOpen={false} />
 
                 {/* 6 JOGGING DIRECTION PUSH BUTTONS (2x3 Grid, pointer-capture isolated) */}
                 <div

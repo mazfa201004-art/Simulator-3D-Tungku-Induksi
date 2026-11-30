@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useSimStore } from '../../store/useSimStore';
 import { useViewportProfile } from './useViewportProfile';
 import { inductionAudio } from '../fx/InductionAudio';
+import { SopProvisionBanner } from './SopProvisionBanner';
 
 /**
  * CabinetControlModal: Layar Mengambang (Floating Control Panel) yang mereplikasi
@@ -55,6 +56,20 @@ export const CabinetControlModal: React.FC = () => {
   const { isMobile, isShortLandscape, isCompactPortrait } = useViewportProfile();
   const storeWaterTripFault = useSimStore((s) => s.sim.waterTripFault);
 
+  useEffect(() => {
+    if (!isCabinetPanelModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        inductionAudio.resume();
+        inductionAudio.playClick();
+        setCabinetPanelModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isCabinetPanelModalOpen, setCabinetPanelModalOpen]);
+
   // Anti-slip Damped Linear Drag for the 2D Rotary Knob
   useEffect(() => {
     if (!isDraggingKnob) return;
@@ -90,13 +105,6 @@ export const CabinetControlModal: React.FC = () => {
       window.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [isDraggingKnob, setPotensioKw]);
-
-  // Auto-verify emergency stop readiness if user inspects the cabinet while E-Stop is unlatched
-  useEffect(() => {
-    if (isCabinetPanelModalOpen && !emergencyTripped && !emergencyVerified) {
-      verifyEmergencyStopOnly();
-    }
-  }, [isCabinetPanelModalOpen, emergencyTripped, emergencyVerified, verifyEmergencyStopOnly]);
 
   if (!isCabinetPanelModalOpen) return null;
 
@@ -279,6 +287,25 @@ export const CabinetControlModal: React.FC = () => {
           </div>
         </div>
 
+        {/* Contextual SOP Provision Drawer based on active SOP stage */}
+        <SopProvisionBanner
+          stepNumber={
+            !masterPowerOn
+              ? 8
+              : !coilOn
+              ? 9
+              : !isPreheatDone
+              ? 10
+              : potensioKw < 140 && sim.meltFraction < 0.85
+              ? 14
+              : sim.meltFraction >= 0.85 && potensioKw > 40
+              ? 16
+              : 19
+          }
+          secondaryStepNumber={19}
+          defaultOpen={false}
+        />
+
         {/* ===================================================================== */}
         {/* BARIS URUTAN KONTROL KABINET (CONTROL POWER & TOMBOL AC ON / AC OFF)   */}
         {/* ===================================================================== */}
@@ -296,7 +323,7 @@ export const CabinetControlModal: React.FC = () => {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
             <span style={{ fontSize: '10px', fontWeight: 800, color: '#facc15', letterSpacing: '0.04em' }}>
-              PANEL KENDALI DAYA INVERTER (ADEGAN 8 - 9 &amp; SHUTDOWN 19)
+              PANEL KENDALI DAYA INVERTER (LANGKAH 8 - 9 &amp; SHUTDOWN 19)
             </span>
             <span style={{ fontSize: '9.5px', fontWeight: 700, color: controlPowerKeyOn ? '#4ade80' : '#94a3b8' }}>
               Voltmeter Kontrol: {controlPowerKeyOn ? '380 V (ON)' : '0 V (OFF)'}
@@ -924,6 +951,74 @@ export const CabinetControlModal: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Explicit Emergency Stop Readiness Verification Row (Adegan 4 SOP) */}
+          <div
+            style={{
+              marginTop: '10px',
+              padding: isMobile ? '8px 10px' : '10px 12px',
+              borderRadius: '8px',
+              background: '#0f172a',
+              border: `1.5px solid ${
+                emergencyTripped ? '#ef4444' : emergencyVerified ? '#22c55e' : '#f59e0b'
+              }`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px',
+            }}
+          >
+            <div style={{ flex: '1 1 220px' }}>
+              <div
+                style={{
+                  fontSize: '10.5px',
+                  fontWeight: 800,
+                  color: emergencyTripped ? '#fca5a5' : emergencyVerified ? '#4ade80' : '#fbbf24',
+                }}
+              >
+                {emergencyTripped
+                  ? 'TOMBOL E-STOP TERKUNCI (Putar Kiri & Tekan RESET Terlebih Dahulu)'
+                  : emergencyVerified
+                  ? '✓ INSPEKSI E-STOP TERVERIFIKASI: POSISI BEBAS (UNLATCHED)'
+                  : 'PEMERIKSAAN PRA-OPERASI E-STOP (LANGKAH 4): BELUM DIVERIFIKASI'}
+              </div>
+              <div style={{ fontSize: '10px', color: '#cbd5e1', marginTop: '2px' }}>
+                Pastikan kepala tombol jamur merah bebas terangkat (unlatched) sebelum menyalakan daya listrik utama.
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={emergencyTripped}
+              onClick={() => {
+                if (emergencyTripped) return;
+                inductionAudio.resume();
+                inductionAudio.playClick();
+                verifyEmergencyStopOnly();
+                inductionAudio.playSuccess();
+              }}
+              style={{
+                minHeight: '44px',
+                padding: '8px 14px',
+                borderRadius: '8px',
+                background: emergencyTripped
+                  ? '#1e293b'
+                  : emergencyVerified
+                  ? 'rgba(22, 163, 74, 0.25)'
+                  : '#f59e0b',
+                border: `1.5px solid ${
+                  emergencyTripped ? '#475569' : emergencyVerified ? '#4ade80' : '#fbbf24'
+                }`,
+                color: emergencyTripped ? '#94a3b8' : emergencyVerified ? '#4ade80' : '#0f172a',
+                fontSize: '11px',
+                fontWeight: 900,
+                cursor: emergencyTripped ? 'not-allowed' : 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {emergencyVerified ? '✓ E-Stop Sudah Dicek' : 'Verifikasi E-Stop Siap (Unlatched)'}
+            </button>
+          </div>
         </div>
 
         {/* Interlock / Fault Banner if present */}
@@ -1151,7 +1246,7 @@ export const CabinetControlModal: React.FC = () => {
               alignItems: 'center',
             }}
           >
-            <span>STATUS PRE-HEATING KRUSIBEL (ADEGAN 3.4):</span>
+            <span>STATUS PRE-HEATING KRUSIBEL (LANGKAH 10):</span>
             <span>
               {isPreheatDone
                 ? '✓ PRE-HEATING 15 DETIK SELESAI (SIAP CHARGING / PULL POWER)'
