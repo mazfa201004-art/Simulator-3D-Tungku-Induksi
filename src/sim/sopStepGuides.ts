@@ -205,9 +205,9 @@ export const SOP_PROVISION_GUIDES: Record<number, SopProvisionGuide> = {
     stepNumber: 16,
     tahapCode: 'Langkah 16',
     title: 'Pengukuran Temperatur Cairan dengan Immersion Pyrometer',
-    cara: 'Turunkan daya kabinet ke Holding Power (~35 kW), celupkan ujung sensor keramik Immersion Pyrometer tegak lurus ke tengah cairan logam bebas terak, lalu gantungkan kembali tangkainya ke Hook 1 rak penyangga.',
+    cara: 'Turunkan daya kabinet ke Holding Power (~35 kW), naik tangga ke atas panggung dan berdiri di depan pagar tungku induksi menghadap krusibel, celupkan ujung sensor keramik Immersion Pyrometer tegak lurus ke tengah cairan logam bebas terak, lalu gantungkan kembali tangkainya ke Hook 1 rak penyangga.',
     ketentuan: [
-      'Menurunkan potensiometer ke kondisi daya tahan (holding power 30-40 kW / ~35 kW) agar gejolak cairan tenang dan memegang tangkai Immersion Pyrometer dengan visor polikarbonat tahan panas tertutup penuh.',
+      'Menurunkan potensiometer ke kondisi daya tahan (holding power 30-40 kW / ~35 kW) agar gejolak cairan tenang dan berdiri di atas dek panggung depan tungku induksi dengan visor polikarbonat tahan panas tertutup penuh.',
       'Mencelupkan sensor sedalam 10-15 cm ke tengah cairan logam tanpa menyentuh dinding krusibel selama 2-4 detik hingga bel indikator (BEEP) berbunyi dan angka temperatur mengunci.',
       'Mengizinkan tapping hanya apabila suhu berada dalam rentang target SPK (±20°C): FC 150 = 1390°C, FC 250 = 1420°C, FC 300 = 1450°C, FCD 450 = 1510°C, atau FCD 500 = 1520°C, lalu menggantungkan kembali pirometer secara manual ke Hook 1.',
     ],

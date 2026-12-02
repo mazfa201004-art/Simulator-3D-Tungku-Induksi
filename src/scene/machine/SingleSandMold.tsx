@@ -1,10 +1,36 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useSimStore } from '../../store/useSimStore';
 import { JOB_ORDER_PRESETS } from '../../sim/storyboardData';
 import { inductionAudio } from '../fx/InductionAudio';
+
+/**
+ * Creates a flat top sand plate geometry for the upper cope flask
+ * with two genuine circular cutouts punched through for the Pouring Basin (x = -0.45)
+ * and Riser (x = +0.45), allowing real recessed 3D cavities to descend into the sand.
+ */
+function createPerforatedCopeSandGeometry(): THREE.ShapeGeometry {
+  const halfW = 0.84;
+  const halfD = 0.74;
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfW, -halfD);
+  shape.lineTo(halfW, -halfD);
+  shape.lineTo(halfW, halfD);
+  shape.lineTo(-halfW, halfD);
+  shape.closePath();
+
+  const pouringHole = new THREE.Path();
+  pouringHole.absarc(-0.45, 0, 0.20, 0, Math.PI * 2, true);
+  shape.holes.push(pouringHole);
+
+  const riserHole = new THREE.Path();
+  riserHole.absarc(0.45, 0, 0.15, 0, Math.PI * 2, true);
+  shape.holes.push(riserHole);
+
+  return new THREE.ShapeGeometry(shape, 32);
+}
 
 interface SingleSandMoldProps {
   position?: [number, number, number];
@@ -44,6 +70,13 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
   const moldTitle = currentOrder ? currentOrder.moldLabel : 'CETAKAN TUNGGAL PRODUKSI 3D';
   const productTitle = currentOrder ? `${currentOrder.productName} (${currentOrder.id})` : 'Produk Pengecoran';
 
+  const copeSandGeo = useMemo(() => createPerforatedCopeSandGeometry(), []);
+  useEffect(() => {
+    return () => {
+      copeSandGeo.dispose();
+    };
+  }, [copeSandGeo]);
+
   useEffect(() => {
     if (isReadyToSolidify && !isSingleMoldCooling && !isSingleMoldSolid) {
       setSingleMoldState({ isCooling: true });
@@ -64,35 +97,41 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
       copeRef.current.position.y = THREE.MathUtils.lerp(copeRef.current.position.y, targetY, delta * 2.0);
     }
 
-    // Dynamic molten pool fill in pouring basin
+    // Dynamic molten pool fill inside recessed pouring basin cavity (rises from sprue bottom to funnel rim)
     if (moltenPoolRef.current) {
       if ((singleMoldFillLevel > 0.005 || isLadlePouringToMold) && !isSingleMoldSolid) {
+        const fill = Math.max(0.02, Math.min(1.0, singleMoldFillLevel));
         moltenPoolRef.current.visible = true;
-        moltenPoolRef.current.position.y = -0.15 + Math.max(0.04, singleMoldFillLevel) * 0.24;
-        const sc = 0.52 + singleMoldFillLevel * 0.48;
+        // Cavity goes from y = -0.24 (bottom) to y = 0.0 (sand surface); stop slightly below rim at -0.022
+        moltenPoolRef.current.position.y = -0.21 + fill * 0.188;
+        // Narrow inside sprue (fill < 0.65), widens smoothly inside upper bevel funnel (fill >= 0.65)
+        const sc = fill < 0.65 ? 0.44 + (fill / 0.65) * 0.11 : 0.55 + ((fill - 0.65) / 0.35) * 0.38;
         moltenPoolRef.current.scale.set(sc, sc, 1);
       } else {
         moltenPoolRef.current.visible = false;
       }
     }
 
-    // Dynamic molten pool fill in riser
+    // Dynamic molten pool fill inside recessed riser cavity
     if (riserPoolRef.current) {
       if (singleMoldFillLevel > 0.15 && !isSingleMoldSolid) {
+        const riserFill = Math.max(0.0, Math.min(1.0, (singleMoldFillLevel - 0.15) / 0.85));
         riserPoolRef.current.visible = true;
-        riserPoolRef.current.position.y = -0.14 + (singleMoldFillLevel - 0.15) * 0.23;
-        const sc = 0.70 + (singleMoldFillLevel - 0.15) * 0.30;
+        riserPoolRef.current.position.y = -0.21 + riserFill * 0.185;
+        const sc = riserFill < 0.72 ? 0.68 + (riserFill / 0.72) * 0.04 : 0.72 + ((riserFill - 0.72) / 0.28) * 0.22;
         riserPoolRef.current.scale.set(sc, sc, 1);
       } else {
         riserPoolRef.current.visible = false;
       }
     }
 
-    // Dynamic molten pool in pig mold
+    // Dynamic molten pool inside recessed pig mold trough
     if (pigMoltenPoolRef.current) {
       if (pigMoldFillLevel > 0.01) {
+        const pigFill = Math.min(1.0, pigMoldFillLevel);
         pigMoltenPoolRef.current.visible = true;
-        pigMoltenPoolRef.current.scale.y = Math.min(1.0, pigMoldFillLevel);
+        pigMoltenPoolRef.current.scale.y = Math.max(0.05, pigFill);
+        pigMoltenPoolRef.current.position.y = 0.052 + pigFill * 0.042;
       } else {
         pigMoltenPoolRef.current.visible = false;
       }
@@ -214,31 +253,61 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
         </group>
       </group>
 
-      {/* 3. Lifting Cope (Upper Flask with Pouring Basin & Riser) */}
+      {/* 3. Lifting Cope (Hollow Upper Iron Flask with Genuine Recessed Pouring Basin & Riser Holes) */}
       <group ref={copeRef} position={[0, 0.44, 0]}>
-        <mesh>
-          <boxGeometry args={[1.80, 0.28, 1.60]} />
+        {/* 4 Hollow Perimeter Iron Flask Walls (leaves interior open for real recessed cavities) */}
+        <mesh position={[-0.87, 0, 0]}>
+          <boxGeometry args={[0.06, 0.28, 1.60]} />
           <meshStandardMaterial {...flaskIronMat} />
         </mesh>
-        {/* Top sand surface */}
-        <mesh position={[0, 0.141, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[1.68, 1.48]} />
-          <meshStandardMaterial {...sandMat} />
+        <mesh position={[0.87, 0, 0]}>
+          <boxGeometry args={[0.06, 0.28, 1.60]} />
+          <meshStandardMaterial {...flaskIronMat} />
+        </mesh>
+        <mesh position={[0, 0, 0.77]}>
+          <boxGeometry args={[1.68, 0.28, 0.06]} />
+          <meshStandardMaterial {...flaskIronMat} />
+        </mesh>
+        <mesh position={[0, 0, -0.77]}>
+          <boxGeometry args={[1.68, 0.28, 0.06]} />
+          <meshStandardMaterial {...flaskIronMat} />
         </mesh>
 
-        {/* Pouring Basin (Cawan Tuang) */}
-        <group position={[-0.45, 0.14, 0]}>
-          <mesh position={[0, 0.03, 0]}>
-            <cylinderGeometry args={[0.22, 0.16, 0.10, 24]} />
-            <meshStandardMaterial {...sandMat} />
+        {/* Flat Compacted Top Sand Surface with Punched Pouring Basin & Riser Cutouts */}
+        <mesh geometry={copeSandGeo} position={[0, 0.136, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <meshStandardMaterial {...sandMat} side={THREE.DoubleSide} />
+        </mesh>
+
+        {/* Recessed Pouring Basin (Cawan Tuang: Beveled Funnel + Deep Sprue Shaft) */}
+        <group position={[-0.45, 0.136, 0]}>
+          {/* Crisp Cut Sand Edge Shadow Ring around Hole Rim */}
+          <mesh position={[0, 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.197, 0.214, 32]} />
+            <meshStandardMaterial color="#332a21" roughness={0.98} metalness={0.02} />
           </mesh>
-          <mesh position={[0, -0.02, 0]}>
-            <cylinderGeometry args={[0.12, 0.07, 0.26, 24]} />
-            <meshStandardMaterial color="#26221d" roughness={0.95} />
+          {/* Upper Beveled Pouring Funnel Inner Wall (Slopes down into compacted sand) */}
+          <mesh position={[0, -0.0375, 0]}>
+            <cylinderGeometry args={[0.20, 0.105, 0.075, 32, 1, true]} />
+            <meshStandardMaterial color="#322920" roughness={0.96} metalness={0.03} side={THREE.BackSide} />
           </mesh>
-          {/* Molten Liquid Level in Basin */}
-          <mesh ref={moltenPoolRef} visible={false} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.15, 24]} />
+          {/* Inner Transition Shadow Lip between Funnel and Sprue */}
+          <mesh position={[0, -0.075, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.098, 0.108, 28]} />
+            <meshStandardMaterial color="#1f1914" roughness={0.98} side={THREE.DoubleSide} />
+          </mesh>
+          {/* Deep Vertical Sprue Shaft Inner Wall */}
+          <mesh position={[0, -0.1625, 0]}>
+            <cylinderGeometry args={[0.105, 0.076, 0.175, 28, 1, true]} />
+            <meshStandardMaterial color="#191511" roughness={0.98} metalness={0.02} side={THREE.BackSide} />
+          </mesh>
+          {/* Dark Cavity Bottom Floor */}
+          <mesh position={[0, -0.248, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.078, 24]} />
+            <meshBasicMaterial color="#090807" />
+          </mesh>
+          {/* Molten Liquid Level Rising Inside Pouring Basin */}
+          <mesh ref={moltenPoolRef} visible={false} position={[0, -0.20, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.19, 28]} />
             <meshStandardMaterial
               color="#fb923c"
               emissive="#ea580c"
@@ -247,24 +316,36 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
               side={THREE.DoubleSide}
             />
           </mesh>
-          <Text position={[0, 0.14, 0]} fontSize={0.04} color="#f8fafc" fontWeight="bold">
+          <Text position={[0, 0.045, -0.27]} fontSize={0.04} color="#f8fafc" fontWeight="bold" anchorX="center">
             CAWAN TUANG
           </Text>
         </group>
 
-        {/* Riser / Feeder (Penambah) */}
-        <group position={[0.45, 0.14, 0]}>
-          <mesh position={[0, 0.03, 0]}>
-            <cylinderGeometry args={[0.18, 0.14, 0.10, 24]} />
-            <meshStandardMaterial {...sandMat} />
+        {/* Recessed Riser / Feeder Cavity (Lubang Penambah) */}
+        <group position={[0.45, 0.136, 0]}>
+          {/* Crisp Cut Sand Edge Shadow Ring around Hole Rim */}
+          <mesh position={[0, 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.147, 0.163, 28]} />
+            <meshStandardMaterial color="#332a21" roughness={0.98} metalness={0.02} />
           </mesh>
-          <mesh position={[0, -0.02, 0]}>
-            <cylinderGeometry args={[0.10, 0.08, 0.26, 24]} />
-            <meshStandardMaterial color="#26221d" roughness={0.95} />
+          {/* Upper Beveled Riser Rim Inner Wall */}
+          <mesh position={[0, -0.0275, 0]}>
+            <cylinderGeometry args={[0.15, 0.105, 0.055, 28, 1, true]} />
+            <meshStandardMaterial color="#322920" roughness={0.96} metalness={0.03} side={THREE.BackSide} />
           </mesh>
-          {/* Molten Liquid Level in Riser */}
-          <mesh ref={riserPoolRef} visible={false} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.12, 24]} />
+          {/* Deep Cylindrical Riser Vent Shaft Inner Wall */}
+          <mesh position={[0, -0.1525, 0]}>
+            <cylinderGeometry args={[0.105, 0.094, 0.195, 28, 1, true]} />
+            <meshStandardMaterial color="#181410" roughness={0.98} metalness={0.02} side={THREE.BackSide} />
+          </mesh>
+          {/* Dark Cavity Bottom Floor */}
+          <mesh position={[0, -0.248, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.096, 24]} />
+            <meshBasicMaterial color="#090807" />
+          </mesh>
+          {/* Molten Liquid Level Rising Inside Riser */}
+          <mesh ref={riserPoolRef} visible={false} position={[0, -0.20, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.142, 24]} />
             <meshStandardMaterial
               color="#fb923c"
               emissive="#ea580c"
@@ -273,7 +354,7 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
               side={THREE.DoubleSide}
             />
           </mesh>
-          <Text position={[0, 0.14, 0]} fontSize={0.04} color="#f8fafc" fontWeight="bold">
+          <Text position={[0, 0.045, -0.22]} fontSize={0.04} color="#f8fafc" fontWeight="bold" anchorX="center">
             RISER
           </Text>
         </group>
@@ -435,25 +516,43 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
         intensity={0}
       />
 
-      {/* 6. Pig Mold (Cetakan Sisa Tuang Logam) Beside Single Sand Mold (World [3.7, 0, 4.8] when rotated PI) */}
+      {/* 6. Pig Mold (Cetakan Sisa Tuang Logam dengan Rongga Bak Cekung Asli) */}
       <group position={[-1.5, 0, 0]}>
-        <mesh position={[0, 0.08, 0]}>
-          <boxGeometry args={[0.90, 0.16, 0.60]} />
+        {/* Solid Cast-Iron Base Plate */}
+        <mesh position={[0, 0.025, 0]}>
+          <boxGeometry args={[0.90, 0.05, 0.60]} />
           <meshStandardMaterial {...pigIronMat} />
         </mesh>
-        {/* Cavity */}
-        <mesh position={[0, 0.10, 0]}>
-          <boxGeometry args={[0.74, 0.12, 0.44]} />
-          <meshStandardMaterial color="#18181b" />
+        {/* 4 Cast-Iron Perimeter Trough Walls forming a real open-top recessed cavity */}
+        <mesh position={[0, 0.105, 0.26]}>
+          <boxGeometry args={[0.90, 0.11, 0.08]} />
+          <meshStandardMaterial {...pigIronMat} />
         </mesh>
-        {/* Pig Mold Liquid */}
+        <mesh position={[0, 0.105, -0.26]}>
+          <boxGeometry args={[0.90, 0.11, 0.08]} />
+          <meshStandardMaterial {...pigIronMat} />
+        </mesh>
+        <mesh position={[-0.41, 0.105, 0]}>
+          <boxGeometry args={[0.08, 0.11, 0.44]} />
+          <meshStandardMaterial {...pigIronMat} />
+        </mesh>
+        <mesh position={[0.41, 0.105, 0]}>
+          <boxGeometry args={[0.08, 0.11, 0.44]} />
+          <meshStandardMaterial {...pigIronMat} />
+        </mesh>
+        {/* Dark Shadowed Inner Trough Floor & Inner Wall Shading */}
+        <mesh position={[0, 0.051, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[0.74, 0.44]} />
+          <meshStandardMaterial color="#111114" roughness={0.9} metalness={0.3} />
+        </mesh>
+        {/* Pig Mold Liquid Rising Inside Recessed Trough */}
         <mesh
           ref={pigMoltenPoolRef}
           visible={false}
-          position={[0, 0.11, 0]}
-          scale={[1, 0.01, 1]}
+          position={[0, 0.055, 0]}
+          scale={[1, 0.05, 1]}
         >
-          <boxGeometry args={[0.72, 0.08, 0.42]} />
+          <boxGeometry args={[0.72, 0.084, 0.42]} />
           <meshStandardMaterial
             color="#fb923c"
             emissive="#ea580c"
@@ -462,7 +561,7 @@ export const SingleSandMold: React.FC<SingleSandMoldProps> = ({
           />
         </mesh>
         <Text
-          position={[0, 0.22, 0]}
+          position={[0, 0.22, -0.26]}
           fontSize={0.035}
           color="#cbd5e1"
           anchorX="center"

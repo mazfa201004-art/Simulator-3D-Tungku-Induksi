@@ -45,7 +45,7 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
   const storedLancePos = useSimStore((s) => s.storedLancePos);
   const storeLanceAtPos = useSimStore((s) => s.storeLanceAtPos);
   const isLanceOnRack = useSimStore((s) => s.isLanceOnRack);
-  const cameraPreset = useSimStore((s) => s.cameraPreset);
+  const isOperatorAtFurnaceDipZone = useSimStore((s) => s.isOperatorAtFurnaceDipZone);
   const selectedMaterial = useSimStore((s) => s.selectedMaterial);
   const { camera } = useThree();
 
@@ -129,12 +129,13 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
     };
   }, [isDraggingLance, setLanceManualDepth, setIsDragging3DControl]);
 
-  // Global Keyboard Controls (Hold SPACE / ARROW DOWN to Dip)
+  // Global Keyboard Controls (Hold ARROW DOWN to Dip when on furnace platform)
   useEffect(() => {
-    if (!isLanceHeld && cameraPreset !== 'lance') return;
+    if (!isLanceHeld) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'ArrowDown' && !e.repeat) {
+        if (!useSimStore.getState().isOperatorAtFurnaceDipZone) return;
         e.preventDefault();
         isSpaceKeyDownRef.current = true;
       } else if (e.code === 'ArrowUp') {
@@ -157,15 +158,17 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [isLanceHeld, cameraPreset, setLanceManualDepth]);
+  }, [isLanceHeld, setLanceManualDepth]);
 
-  // Optional mouse wheel scroll to dip/raise while holding lance
+  // Optional mouse wheel scroll to dip/raise while holding lance on furnace platform
   useEffect(() => {
-    if (!isLanceHeld && cameraPreset !== 'lance') return;
+    if (!isLanceHeld) return;
 
     const handleWheel = (e: WheelEvent) => {
-      // Scroll down (deltaY > 0) dips in, scroll up raises
-      const curr = useSimStore.getState().lanceManualDepth;
+      // Scroll down (deltaY > 0) dips in only when standing on platform facing crucible; scroll up raises
+      const st = useSimStore.getState();
+      if (e.deltaY > 0 && !st.isOperatorAtFurnaceDipZone) return;
+      const curr = st.lanceManualDepth;
       const step = e.deltaY > 0 ? 0.08 : -0.08;
       setLanceManualDepth(curr + step);
     };
@@ -174,43 +177,50 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
     return () => {
       window.removeEventListener('wheel', handleWheel);
     };
-  }, [isLanceHeld, cameraPreset, setLanceManualDepth]);
+  }, [isLanceHeld, setLanceManualDepth]);
 
   useFrame((_, delta) => {
     if (!lanceGroupRef.current) return;
 
-    // Handle smooth left-click / arrow down / HUD button hold-to-dip driving
-    const isHoldingHudDip = useSimStore.getState().isHoldingLanceDip;
-    if (isSpaceKeyDownRef.current || isHoldingHudDip) {
-      const current = useSimStore.getState().lanceManualDepth;
+    const st = useSimStore.getState();
+    const canDipFromPlatform = st.isOperatorAtFurnaceDipZone;
+    const isHoldingHudDip = canDipFromPlatform && st.isHoldingLanceDip;
+
+    // Handle smooth arrow down / HUD button hold-to-dip driving (blocked off-platform)
+    if (canDipFromPlatform && (isSpaceKeyDownRef.current || isHoldingHudDip)) {
+      const current = st.lanceManualDepth;
       if (current < 1.0) {
         setLanceManualDepth(Math.min(1.0, current + delta * 2.2));
       }
-    } else if (!isDraggingLance && isLanceHeld && !isLanceDipping) {
-      // Gentle return towards 0 if released
-      const current = useSimStore.getState().lanceManualDepth;
+    } else if (!isDraggingLance && isLanceHeld && !(canDipFromPlatform && isLanceDipping)) {
+      // Gentle return towards 0 if released or walked out of platform dip zone
+      const current = st.lanceManualDepth;
       if (current > 0) {
-        setLanceManualDepth(Math.max(0.0, current - delta * 1.6));
+        setLanceManualDepth(Math.max(0.0, current - delta * 2.0));
       }
     }
 
-    const effectiveTargetDepth = isLanceDipping || isHoldingHudDip ? Math.max(lanceManualDepth, isLanceDipping ? 1.0 : lanceManualDepth) : lanceManualDepth;
+    const effectiveTargetDepth = canDipFromPlatform
+      ? isLanceDipping || isHoldingHudDip
+        ? Math.max(lanceManualDepth, isLanceDipping ? 1.0 : lanceManualDepth)
+        : lanceManualDepth
+      : 0.0;
 
     if (isLanceHeld) {
       // Handheld first-person viewmodel (carried in operator hands across workshop)
       const depth = effectiveTargetDepth;
 
-      // Viewmodel position so handle and digital display are clearly in operator view
+      // Viewmodel position so handle, digital display, and dipped sensor tip are clearly visible from the platform
       const localOffset = new THREE.Vector3(
-        0.16 - depth * 0.10,
-        -0.07 - depth * 0.28,
-        -0.38 - depth * 0.35
+        0.16 - depth * 0.12,
+        -0.07 - depth * 0.30,
+        -0.38 - depth * 0.42
       );
       const worldTargetPos = camera.position.clone().add(localOffset.applyQuaternion(camera.quaternion));
 
       // Orientation relative to camera:
       // Lance local +Z points forward into the scene; rear panel tilted comfortably towards eye level.
-      const pitch = THREE.MathUtils.lerp(0.24, 0.46, depth);
+      const pitch = THREE.MathUtils.lerp(0.24, 0.48, depth);
       const yaw = Math.PI - 0.02;
       const roll = 0.02;
       const heldEuler = new THREE.Euler(pitch, yaw, roll, 'YXZ');
@@ -240,13 +250,12 @@ export const ThermocoupleLance: React.FC<ThermocoupleLanceProps> = ({
     const tipWorldPos = tipLocal.applyMatrix4(lanceGroupRef.current.matrixWorld);
 
     // Crucible melt bath cylinder in world coordinates:
-    // Center at [0, Y, 0], radius <= 0.65m, elevation 0.65m to 2.10m
+    // Strictly requires operator standing on the elevated furnace platform facing the crucible
     const tipDistFromCenter = Math.hypot(tipWorldPos.x, tipWorldPos.z);
-    const isTipInMelt = isLanceHeld && (
+    const isTipInMelt = isLanceHeld && isOperatorAtFurnaceDipZone && (
       isLanceDipping ||
       effectiveTargetDepth >= 0.58 ||
-      (cameraPreset === 'lance' && effectiveTargetDepth >= 0.45) ||
-      (tipDistFromCenter <= 1.2 && tipWorldPos.y >= 0.50 && tipWorldPos.y <= 2.30)
+      (tipDistFromCenter <= 1.1 && tipWorldPos.y >= 0.50 && tipWorldPos.y <= 2.30)
     );
 
     const simState = useSimStore.getState().sim;

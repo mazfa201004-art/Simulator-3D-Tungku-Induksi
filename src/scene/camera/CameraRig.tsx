@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useSimStore, CameraPreset } from '../../store/useSimStore';
+import { useSimStore, CameraPreset, OperatorDipZoneReason } from '../../store/useSimStore';
 import { inductionAudio } from '../fx/InductionAudio';
 
 interface CameraRigProps {
@@ -137,6 +137,40 @@ function calculateTargetElevation(x: number, z: number): number {
   return 1.68;
 }
 
+/**
+ * Evaluates whether the operator is standing on the elevated furnace platform
+ * directly overlooking the induction crucible and facing toward it (real-world pyrometer SOP).
+ */
+export function evaluateFurnaceDipZone(
+  x: number,
+  y: number,
+  z: number,
+  yaw: number
+): { isReady: boolean; reason: OperatorDipZoneReason } {
+  const isElevatedOnDeck = y >= 2.95;
+  const isOnFrontDeck = x >= -1.65 && x <= 1.45 && z >= -1.85 && z <= -0.82;
+  const isOnLeftWingDeck = x >= -1.70 && x <= -0.82 && z >= -0.92 && z <= 0.25;
+  const horizDistToFurnace = Math.hypot(x, z);
+
+  if (!isElevatedOnDeck || (!isOnFrontDeck && !isOnLeftWingDeck) || horizDistToFurnace > 2.05) {
+    return { isReady: false, reason: 'not_on_platform' };
+  }
+
+  // Forward horizontal unit vector in POV camera space
+  const fwdX = -Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+  // Horizontal vector from operator to crucible center (0, 0)
+  const dirX = -x / Math.max(0.001, horizDistToFurnace);
+  const dirZ = -z / Math.max(0.001, horizDistToFurnace);
+  const facingDot = fwdX * dirX + fwdZ * dirZ;
+
+  if (facingDot < 0.55) {
+    return { isReady: false, reason: 'not_facing_furnace' };
+  }
+
+  return { isReady: true, reason: 'ready' };
+}
+
 export const CameraRig: React.FC<CameraRigProps> = ({ isDraggingKnob = false }) => {
   const cameraPreset = useSimStore((s) => s.cameraPreset);
   const isAppLaunched = useSimStore((s) => s.isAppLaunched);
@@ -177,6 +211,10 @@ export const CameraRig: React.FC<CameraRigProps> = ({ isDraggingKnob = false }) 
 
   const craneDestination = useSimStore((s) => s.craneDestination);
   const prevLaunchedRef = useRef(isAppLaunched);
+  const lastDipZoneRef = useRef<{ isReady: boolean; reason: OperatorDipZoneReason }>({
+    isReady: false,
+    reason: 'not_on_platform',
+  });
 
   // Smooth navigation transition handler when clicking preset buttons or launching app
   useEffect(() => {
@@ -198,8 +236,12 @@ export const CameraRig: React.FC<CameraRigProps> = ({ isDraggingKnob = false }) 
       targetPresetYawRef.current = look.yaw;
       targetPresetPitchRef.current = look.pitch;
 
-      if (justLaunched) {
-        // Place camera directly in front of the APD rack upon entering simulation so it never clips through furnace walls
+      const crossesFloorAndPlatform =
+        (povElevationRef.current < 2.8 && presetPos.y >= 2.8) ||
+        (povElevationRef.current >= 2.8 && presetPos.y < 2.8);
+
+      if (justLaunched || crossesFloorAndPlatform) {
+        // Place camera directly on elevation changes so it never clips horizontally through induction furnace walls/coils
         povPosRef.current.copy(presetPos);
         povYawRef.current = look.yaw;
         povPitchRef.current = look.pitch;
@@ -562,6 +604,21 @@ export const CameraRig: React.FC<CameraRigProps> = ({ isDraggingKnob = false }) 
     // Apply look orientation
     camera.rotation.order = 'YXZ';
     camera.rotation.set(povPitchRef.current, povYawRef.current, 0);
+
+    // Update pyrometer dip zone readiness (only commits to store when status changes)
+    const dipZone = evaluateFurnaceDipZone(
+      povPosRef.current.x,
+      povElevationRef.current,
+      povPosRef.current.z,
+      povYawRef.current
+    );
+    if (
+      dipZone.isReady !== lastDipZoneRef.current.isReady ||
+      dipZone.reason !== lastDipZoneRef.current.reason
+    ) {
+      lastDipZoneRef.current = dipZone;
+      st.setOperatorDipZoneStatus(dipZone.isReady, dipZone.reason);
+    }
   });
 
   return null;

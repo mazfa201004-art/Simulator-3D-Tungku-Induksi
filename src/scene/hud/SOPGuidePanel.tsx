@@ -121,12 +121,11 @@ export const SOPGuidePanel: React.FC = () => {
   const { isMobile, isShortLandscape } = useViewportProfile();
   const isLiteBackdrop = isMobile;
 
-  // Only keep the two time-acceleration actions allowed by user:
-  // 1. Scene 14: triggerQuickMelt60s (Akselerasi Peleburan 60 Detik)
-  // 2. Scene 20: startTimeLapse5Hours (Time-Lapse Pompa Pendingin ± 5 Jam)
+  // Automatic Step 14 60s melting time-lapse telemetry + Scene 20 5-hour cooling time-lapse
   const isMeltingFastForward = useSimStore((s) => s.isMeltingFastForward);
   const meltingCountdown = useSimStore((s) => s.meltingCountdown);
-  const triggerQuickMelt60s = useSimStore((s) => s.triggerQuickMelt60s);
+  const isMeltingDone = useSimStore((s) => s.isMeltingDone);
+  const chargingStep = useSimStore((s) => s.chargingStep);
 
   // Scene 10 live 15-second pre-heating timer telemetry (read-only indicator)
   const preheatTimerRemaining = useSimStore((s) => s.preheatTimerRemaining);
@@ -148,6 +147,7 @@ export const SOPGuidePanel: React.FC = () => {
     emergencyTripped,
     potensioKw,
     powerSetpoint,
+    chargingStep,
   });
   const immersionTempC = useSimStore((s) => s.immersionTempC);
   const jobOrder = useSimStore((s) => s.jobOrder);
@@ -791,6 +791,121 @@ export const SOPGuidePanel: React.FC = () => {
                 );
               })()}
 
+              {/* ADEGAN 14: LIVE AUTOMATIC 60-SECOND PULL-POWER MELTING COUNTDOWN INDICATOR */}
+              {currentStep.number === 14 && (() => {
+                const secondsLeft = Math.max(0, Math.ceil(meltingCountdown));
+                const elapsedFraction = Math.min(1, Math.max(0, (60 - meltingCountdown) / 60));
+                const elapsedPercent = Math.round(elapsedFraction * 100);
+                const isMeltingPaused = !isMeltingDone && !isMeltingFastForward && meltingCountdown < 60;
+
+                return (
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      padding: '10px 12px',
+                      borderRadius: '7px',
+                      background: isMeltingDone
+                        ? 'rgba(16, 185, 129, 0.14)'
+                        : isMeltingFastForward
+                        ? 'rgba(245, 158, 11, 0.14)'
+                        : 'rgba(15, 23, 42, 0.75)',
+                      border: `1px solid ${
+                        isMeltingDone
+                          ? 'rgba(74, 222, 128, 0.5)'
+                          : isMeltingFastForward
+                          ? 'rgba(251, 191, 36, 0.55)'
+                          : 'rgba(71, 85, 105, 0.6)'
+                      }`,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: '6px',
+                        gap: '8px',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 800,
+                          color: isMeltingDone ? '#4ade80' : isMeltingFastForward ? '#fde047' : '#cbd5e1',
+                        }}
+                      >
+                        {isMeltingDone
+                          ? '✓ Peleburan 60 Detik Selesai! Logam Cair Penuh'
+                          : isMeltingFastForward
+                          ? `⏳ Time-Lapse Peleburan Otomatis: ${secondsLeft} detik lagi`
+                          : isMeltingPaused
+                          ? `⏸️ Peleburan Dijeda: sisa ${secondsLeft} detik (Kembalikan ke 150 kW)`
+                          : `⏱️ Durasi Time-Lapse Peleburan: ${secondsLeft} detik (Otomatis saat 150 kW)`}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 800,
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          background: isQuickMeltReady ? 'rgba(234, 88, 12, 0.3)' : 'rgba(51, 65, 85, 0.6)',
+                          color: isQuickMeltReady ? '#fdba74' : '#cbd5e1',
+                          flexShrink: 0,
+                        }}
+                      >
+                        Daya: {Math.round(potensioKw)} kW
+                      </span>
+                    </div>
+
+                    {/* Visual 60s Automatic Melting Progress Bar */}
+                    <div
+                      style={{
+                        height: '8px',
+                        background: 'rgba(15, 23, 42, 0.85)',
+                        borderRadius: '4px',
+                        overflow: 'hidden',
+                        border: '1px solid rgba(71, 85, 105, 0.5)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${isMeltingDone ? 100 : elapsedPercent}%`,
+                          height: '100%',
+                          background: isMeltingDone
+                            ? 'linear-gradient(90deg, #10b981 0%, #4ade80 100%)'
+                            : 'linear-gradient(90deg, #f59e0b 0%, #f97316 100%)',
+                          transition: 'width 0.15s linear',
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: '10px',
+                        color: '#cbd5e1',
+                        marginTop: '5px',
+                        gap: '8px',
+                      }}
+                    >
+                      <span>
+                        {isMeltingDone
+                          ? 'Muatan logam sudah mencair sempurna dan mencapai suhu target.'
+                          : isMeltingFastForward
+                          ? 'Pertahankan potensio di 150 kW (Pull Power) hingga hitung mundur mencapai 0 detik.'
+                          : chargingStep < 3
+                          ? 'Selesaikan pemuatan muatan (Langkah 13) lalu naikkan potensio ke 150 kW.'
+                          : 'Buka panel kabinet oranye dan naikkan potensio ke 150 kW agar time-lapse berjalan otomatis.'}
+                      </span>
+                      <span style={{ fontWeight: 700, color: '#e2e8f0', flexShrink: 0 }}>
+                        {60 - secondsLeft} / 60 dtk
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* ADEGAN 16: 2-STAGE CHECKLIST (TURUNKAN DAYA KE HOLDING 35 KW + PIROMETER CELUP) */}
               {currentStep.number === 16 && (() => {
                 const orderInfo = JOB_ORDER_PRESETS[jobOrder];
@@ -869,63 +984,9 @@ export const SOPGuidePanel: React.FC = () => {
               {currentStep.number === 18 && <Step18TelemetryCard />}
             </div>
 
-            {/* ONLY 2 TIME-ACCELERATION SHORTCUTS ALLOWED: SCENE 14 (60s Melt) & SCENE 20 (5h Time-Lapse) */}
-            {(currentStep.number === 14 || currentStep.number === 20) && (
+            {/* TIME-ACCELERATION SHORTCUT FOR SCENE 20 (5-HOUR COOLING TIME-LAPSE) */}
+            {currentStep.number === 20 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                {currentStep.number === 14 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <button
-                      onClick={() => {
-                        triggerQuickMelt60s();
-                      }}
-                      disabled={isMeltingFastForward || !isQuickMeltReady}
-                      style={{
-                        background: isMeltingFastForward
-                          ? 'rgba(234, 88, 12, 0.4)'
-                          : isQuickMeltReady
-                          ? 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'
-                          : 'rgba(30, 41, 59, 0.75)',
-                        border: `1px solid ${
-                          isMeltingFastForward ? '#fb923c' : isQuickMeltReady ? '#f59e0b' : '#475569'
-                        }`,
-                        color: isQuickMeltReady || isMeltingFastForward ? '#ffffff' : '#94a3b8',
-                        padding: '10px 14px',
-                        borderRadius: '6px',
-                        cursor: isMeltingFastForward || !isQuickMeltReady ? 'not-allowed' : 'pointer',
-                        fontSize: '12px',
-                        fontWeight: 800,
-                        minHeight: '44px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                        opacity: !isQuickMeltReady && !isMeltingFastForward ? 0.85 : 1,
-                      }}
-                    >
-                      {isMeltingFastForward
-                        ? `⏳ Peleburan 60 Detik Berjalan: ${Math.ceil(meltingCountdown)}s`
-                        : isQuickMeltReady
-                        ? '⚡ Akselerasi Peleburan 60 Detik (Simulasi Cepat)'
-                        : `🔒 Naikkan Potensio Manual ke 150 kW (${Math.round(potensioKw)}/150 kW)`}
-                    </button>
-                    {!isQuickMeltReady && !isMeltingFastForward && (
-                      <div
-                        style={{
-                          fontSize: '11px',
-                          color: '#fbbf24',
-                          lineHeight: 1.4,
-                          padding: '6px 8px',
-                          borderRadius: '5px',
-                          background: 'rgba(180, 83, 9, 0.14)',
-                          border: '1px solid rgba(245, 158, 11, 0.3)',
-                        }}
-                      >
-                        Buka layar mengambang panel kabinet oranye, pastikan START/AC1 aktif, lalu putar potensio manual hingga <strong>150 kW</strong> untuk membuka tombol ini.
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 {currentStep.number === 20 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <button

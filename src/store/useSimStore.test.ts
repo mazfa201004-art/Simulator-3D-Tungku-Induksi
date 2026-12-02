@@ -4,6 +4,7 @@ import { APD_GUIDES, APD_GUIDE_LIST } from '../sim/apdGuides';
 import { SOP_PROVISION_GUIDES, DIRECT_OBJECT_GUIDES } from '../sim/sopStepGuides';
 import { resolveCraneMovement } from '../sim/craneCollision';
 import { computeViewportProfile } from '../scene/hud/useViewportProfile';
+import { evaluateFurnaceDipZone } from '../scene/camera/CameraRig';
 
 const INITIAL_LAUNCHED_STATE = useSimStore.getState().isAppLaunched;
 const INITIAL_CAMERA_PRESET = useSimStore.getState().cameraPreset;
@@ -39,7 +40,12 @@ function seedPrerequisitesThrough(stepInclusive: number) {
       ? { chargingStep: 3, furnaceChargedFraction: 1.0, furnaceMetalMassKg: 250, isColdChargeLoaded: true }
       : {}),
     ...(stepInclusive >= 14
-      ? { sim: { ...s.sim, temperatureC: minTargetTemp + 10, meltFraction: 1.0, phase: 'Liquid' } }
+      ? {
+          isMeltingDone: true,
+          meltingCountdown: 0,
+          isMeltingFastForward: false,
+          sim: { ...s.sim, temperatureC: minTargetTemp + 10, meltFraction: 1.0, phase: 'Liquid' },
+        }
       : {}),
     ...(stepInclusive >= 15 ? { slagCoagulantAdded: true, isDeslagged: true, chemSampleVerified: true } : {}),
     ...(stepInclusive >= 16
@@ -209,37 +215,110 @@ describe('Mobile Controls, Crane Isolation & Ladle Steering State', () => {
     expect(next.currentSopStepIndex).toBe(11);
   });
 
-  it('requires manual 150 kW before triggerQuickMelt60s can run, then heats FCD_450 and FCD_500 past Job Order minimum pyrometer target', () => {
+  it('auto-starts 60s melting time-lapse at 150 kW without clicking, pauses when lowered, and heats FCD_450/FCD_500 past target', () => {
     for (const order of ['FCD_450', 'FCD_500'] as const) {
       useSimStore.getState().resetSimulation();
       useSimStore.getState().setMaterial(getMaterialKeyForJob(order));
       useSimStore.setState({ jobOrder: order });
       seedPrerequisitesThrough(13);
 
-      // Must be blocked when potensio has not been raised to 150 kW manually
-      useSimStore.getState().triggerQuickMelt60s();
-      expect(useSimStore.getState().isMeltingFastForward).toBe(false);
-
+      // Must NOT auto-start below 150 kW
       const store = useSimStore.getState();
       store.setPotensioKw(100);
-      store.triggerQuickMelt60s();
+      useSimStore.getState().tick(5);
       expect(useSimStore.getState().isMeltingFastForward).toBe(false);
+      expect(useSimStore.getState().meltingCountdown).toBe(60);
 
-      // Once raised manually to 150 kW with coil active, quick melt 60s activates
+      // Once raised manually to 150 kW with coil active, auto 60s time-lapse starts immediately (no button click)
       store.setPotensioKw(150);
-      store.triggerQuickMelt60s();
       expect(useSimStore.getState().isMeltingFastForward).toBe(true);
 
-      useSimStore.getState().tick(30);
-      useSimStore.getState().tick(30);
+      useSimStore.getState().tick(20);
+      expect(useSimStore.getState().meltingCountdown).toBeCloseTo(40, 1);
+
+      // Lowering potensio below 150 kW pauses countdown without resetting remaining seconds
+      store.setPotensioKw(100);
+      expect(useSimStore.getState().isMeltingFastForward).toBe(false);
+      useSimStore.getState().tick(10);
+      expect(useSimStore.getState().meltingCountdown).toBeCloseTo(40, 1);
+
+      // Returning potensio to 150 kW resumes seamlessly until completion
+      store.setPotensioKw(150);
+      expect(useSimStore.getState().isMeltingFastForward).toBe(true);
+      useSimStore.getState().tick(20);
+      useSimStore.getState().tick(20);
 
       const s = useSimStore.getState();
       const preset = JOB_ORDER_PRESETS[order];
       const minTargetTemp = preset.targetTempC - preset.targetToleranceC;
       expect(s.sim.temperatureC).toBeGreaterThanOrEqual(preset.targetTempC + 10);
       expect(s.sim.temperatureC).toBeGreaterThanOrEqual(minTargetTemp);
+      expect(s.isMeltingDone).toBe(true);
       expect(s.isMeltingFastForward).toBe(false);
+      expect(s.sopStepCompletedMap[14]).toBe(true);
+
+      // Staying at 150 kW after completion must NOT restart the countdown
+      useSimStore.getState().tick(5);
+      expect(useSimStore.getState().isMeltingFastForward).toBe(false);
+      expect(useSimStore.getState().isMeltingDone).toBe(true);
     }
+  });
+
+  it('enforces standing on the elevated furnace platform facing the crucible before dipping pyrometer and never snaps camera into furnace', () => {
+    // 1. Verify pure dip-zone spatial evaluator
+    expect(evaluateFurnaceDipZone(0, 1.68, 2.45, 0)).toEqual({
+      isReady: false,
+      reason: 'not_on_platform',
+    });
+    expect(evaluateFurnaceDipZone(1.8, 2.4, -0.2, Math.PI)).toEqual({
+      isReady: false,
+      reason: 'not_on_platform',
+    });
+    // On elevated platform behind furnace, yaw = 0 faces -Z (away from crucible at (0,0))
+    expect(evaluateFurnaceDipZone(0.2, 3.36, -1.35, 0)).toEqual({
+      isReady: false,
+      reason: 'not_facing_furnace',
+    });
+    // On elevated platform behind furnace, yaw = PI faces +Z (directly toward crucible at (0,0))
+    expect(evaluateFurnaceDipZone(0.2, 3.36, -1.35, Math.PI)).toEqual({
+      isReady: true,
+      reason: 'ready',
+    });
+
+    // 2. Verify store blocks dipping when off-platform and keeps cameraPreset untouched
+    useSimStore.getState().resetSimulation();
+    seedPrerequisitesThrough(15);
+    useSimStore.setState({
+      potensioKw: 35,
+      powerSetpoint: 35 / 150,
+      holdingPowerVerified: true,
+      cameraPreset: 'furnace',
+      isLanceHeld: true,
+      heldTool: 'lance',
+    });
+    useSimStore.getState().setOperatorDipZoneStatus(false, 'not_on_platform');
+
+    const prevViolations = useSimStore.getState().sopViolationCount;
+    useSimStore.getState().triggerLanceDip();
+    expect(useSimStore.getState().isLanceDipping).toBe(false);
+    expect(useSimStore.getState().cameraPreset).toBe('furnace');
+    expect(useSimStore.getState().sopViolationAlert).not.toBeNull();
+    // Soft guidance warning must not penalize score
+    expect(useSimStore.getState().sopViolationCount).toBe(prevViolations);
+
+    useSimStore.getState().setIsHoldingLanceDip(true);
+    expect(useSimStore.getState().isHoldingLanceDip).toBe(false);
+
+    // 3. Once standing on platform facing crucible, dip activates WITHOUT jumping cameraPreset
+    useSimStore.getState().setOperatorDipZoneStatus(true, 'ready');
+    useSimStore.getState().triggerLanceDip();
+    expect(useSimStore.getState().isLanceDipping).toBe(true);
+    expect(useSimStore.getState().cameraPreset).toBe('furnace');
+
+    // 4. Walking off platform mid-dip cancels dipping cleanly
+    useSimStore.getState().setOperatorDipZoneStatus(false, 'not_on_platform');
+    expect(useSimStore.getState().isLanceDipping).toBe(false);
+    expect(useSimStore.getState().lanceManualDepth).toBe(0);
   });
 
   it('tracks APAR dock ID from modal (apar-dock-2) and returns pyrometer cleanly to Hook 1 rack', () => {

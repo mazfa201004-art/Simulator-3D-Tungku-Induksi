@@ -133,6 +133,8 @@ export const DEFAULT_HEAT_RECIPE: HeatRecipe = {
   totalWeightKg: 159.02,
 };
 
+export type OperatorDipZoneReason = 'ready' | 'not_on_platform' | 'not_facing_furnace';
+
 export interface SimStoreState {
   // --- 20-STEP SOP PRACTICUM STATE ---
   // 1. Job Order System
@@ -438,6 +440,9 @@ export interface SimStoreState {
   isLanceDipping: boolean;
   isHoldingLanceDip: boolean;
   setIsHoldingLanceDip: (holding: boolean) => void;
+  isOperatorAtFurnaceDipZone: boolean;
+  operatorDipZoneReason: OperatorDipZoneReason;
+  setOperatorDipZoneStatus: (isReady: boolean, reason: OperatorDipZoneReason) => void;
   lanceManualDepth: number;
   setLanceManualDepth: (depth: number) => void;
   recordImmersionReading: (tempC: number) => void;
@@ -463,9 +468,10 @@ export interface SimStoreState {
   setIsShovelFilled: (filled: boolean) => void;
   setPotensioHolding35Kw: () => void;
 
-  // Quick Melting 60s Fast-Forward
+  // Automatic 60s Pull-Power Melting Time-Lapse (Step 14)
   isMeltingFastForward: boolean;
   meltingCountdown: number;
+  isMeltingDone: boolean;
   triggerQuickMelt60s: () => void;
 
   // Slag Coagulant & Deslagging 3D Sequence
@@ -608,9 +614,11 @@ export function canTriggerQuickMelt60s(
     | 'emergencyTripped'
     | 'potensioKw'
     | 'powerSetpoint'
-  >
+  > & { chargingStep?: number }
 ): boolean {
+  const isCharged = state.chargingStep === undefined ? true : state.chargingStep >= 3;
   return (
+    isCharged &&
     state.controlPowerKeyOn &&
     state.masterPowerOn &&
     state.ac1On &&
@@ -621,6 +629,19 @@ export function canTriggerQuickMelt60s(
 }
 
 export const useSimStore = create<SimStoreState>((set, get) => {
+  let lanceDipBeepTimer: ReturnType<typeof setTimeout> | null = null;
+  let lanceDipEndTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearLanceDipTimers = () => {
+    if (lanceDipBeepTimer !== null) {
+      clearTimeout(lanceDipBeepTimer);
+      lanceDipBeepTimer = null;
+    }
+    if (lanceDipEndTimer !== null) {
+      clearTimeout(lanceDipEndTimer);
+      lanceDipEndTimer = null;
+    }
+  };
+
   const reportSopViolation = (
     missedStepNumber: number,
     attemptedAction: string,
@@ -1195,6 +1216,25 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       if (clampedKw <= 40 && state.interlockFaultReason?.startsWith(INTERLOCK_TAPPING_PREFIX)) {
         updates.interlockFaultReason = null;
       }
+      const jobTargetTemp = JOB_ORDER_PRESETS[state.jobOrder]?.targetTempC ?? 1450;
+      const isAlreadyMelted =
+        state.isMeltingDone ||
+        (state.sim.meltFraction >= 0.99 && state.sim.temperatureC >= Math.max(1420, jobTargetTemp));
+      if (!isAlreadyMelted) {
+        const shouldAutoMelt = canTriggerQuickMelt60s({
+          controlPowerKeyOn: state.controlPowerKeyOn,
+          masterPowerOn: state.masterPowerOn,
+          ac1On: state.ac1On,
+          coilOn: state.coilOn,
+          emergencyTripped: state.emergencyTripped,
+          potensioKw: clampedKw,
+          powerSetpoint: powerFrac,
+          chargingStep: state.chargingStep,
+        });
+        updates.isMeltingFastForward = shouldAutoMelt;
+      } else {
+        updates.isMeltingFastForward = false;
+      }
       return updates;
     });
     clearResolvedSopViolation();
@@ -1661,6 +1701,26 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       }
       if (kw <= 40 && state.interlockFaultReason?.startsWith(INTERLOCK_TAPPING_PREFIX)) {
         updates.interlockFaultReason = null;
+      }
+      const effectiveCoilOn = updates.coilOn ?? state.coilOn;
+      const jobTargetTemp = JOB_ORDER_PRESETS[state.jobOrder]?.targetTempC ?? 1450;
+      const isAlreadyMelted =
+        state.isMeltingDone ||
+        (state.sim.meltFraction >= 0.99 && state.sim.temperatureC >= Math.max(1420, jobTargetTemp));
+      if (!isAlreadyMelted) {
+        const shouldAutoMelt = canTriggerQuickMelt60s({
+          controlPowerKeyOn: state.controlPowerKeyOn,
+          masterPowerOn: state.masterPowerOn,
+          ac1On: state.ac1On,
+          coilOn: effectiveCoilOn,
+          emergencyTripped: state.emergencyTripped,
+          potensioKw: kw,
+          powerSetpoint: clamped,
+          chargingStep: state.chargingStep,
+        });
+        updates.isMeltingFastForward = shouldAutoMelt;
+      } else {
+        updates.isMeltingFastForward = false;
       }
       return updates;
     });
@@ -2214,6 +2274,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
   },
 
   resetSimulation: () => {
+    clearLanceDipTimers();
     const randomOrder = getRandomJobOrder();
     const matKey = getMaterialKeyForJob(randomOrder);
     const mat = METAL_PRESETS[matKey] || METAL_PRESETS.castIron;
@@ -2325,7 +2386,13 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       heldTool: 'none',
       isLanceOnRack: true,
       storedLancePos: [2.70, 1.42, 0.152],
+      isLanceDipping: false,
       isHoldingLanceDip: false,
+      isOperatorAtFurnaceDipZone: false,
+      operatorDipZoneReason: 'not_on_platform',
+      isMeltingFastForward: false,
+      meltingCountdown: 60,
+      isMeltingDone: false,
       isCabinetPanelModalOpen: false,
       isTiltControlModalOpen: false,
       isAboutModalOpen: false,
@@ -2388,6 +2455,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
   isLanceHeld: false,
   setIsLanceHeld: (held: boolean) => {
     if (held && !checkSopPrerequisites(15, 'Mengambil Pirometer Celup')) return;
+    if (!held) clearLanceDipTimers();
     set({
       isLanceHeld: held,
       heldTool: held ? 'lance' : 'none',
@@ -2406,6 +2474,24 @@ export const useSimStore = create<SimStoreState>((set, get) => {
   },
   isLanceDipping: false,
   isHoldingLanceDip: false,
+  isOperatorAtFurnaceDipZone: false,
+  operatorDipZoneReason: 'not_on_platform',
+  setOperatorDipZoneStatus: (isReady: boolean, reason: OperatorDipZoneReason) => {
+    const cur = get();
+    if (cur.isOperatorAtFurnaceDipZone === isReady && cur.operatorDipZoneReason === reason) return;
+    if (!isReady && (cur.isHoldingLanceDip || cur.isLanceDipping || cur.lanceManualDepth > 0)) {
+      clearLanceDipTimers();
+      set({
+        isOperatorAtFurnaceDipZone: isReady,
+        operatorDipZoneReason: reason,
+        isHoldingLanceDip: false,
+        isLanceDipping: false,
+        lanceManualDepth: 0.0,
+      });
+      return;
+    }
+    set({ isOperatorAtFurnaceDipZone: isReady, operatorDipZoneReason: reason });
+  },
   setIsHoldingLanceDip: (holding: boolean) => {
     if (holding) {
       if (!checkSopPrerequisites(15, 'Mencelupkan Sensor Pirometer')) return;
@@ -2415,6 +2501,19 @@ export const useSimStore = create<SimStoreState>((set, get) => {
           16,
           'Mencelupkan Pirometer Sebelum Daya Holding 35 kW',
           `Langkah 16/20 salah urutan! Turunkan daya kabinet inverter ke 35 kW (Holding 30-40 kW, saat ini ${Math.round(cur.potensioKw)} kW) sebelum mencelupkan pirometer.`
+        );
+        return;
+      }
+      if (!cur.isOperatorAtFurnaceDipZone) {
+        const posMsg =
+          cur.operatorDipZoneReason === 'not_facing_furnace'
+            ? 'Arahkan pandangan Anda menghadap langsung ke mulut krusibel tungku induksi di depan pagar panggung sebelum mencelupkan pirometer.'
+            : 'Posisi operator belum sesuai prosedur! Naik tangga ke atas panggung dan berdiri di depan pagar pengaman tungku induksi sebelum mencelupkan pirometer.';
+        reportSopViolation(
+          16,
+          'Mencelupkan Pirometer di Luar Panggung Depan Tungku',
+          posMsg,
+          { isSoftWarning: true }
         );
         return;
       }
@@ -2436,6 +2535,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       );
       return;
     }
+    if (!s.isOperatorAtFurnaceDipZone) return;
     inductionAudio.playBeep();
     set({
       immersionTempC: tempC,
@@ -2457,12 +2557,30 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       );
       return;
     }
+    if (!s.isOperatorAtFurnaceDipZone) {
+      const posMsg =
+        s.operatorDipZoneReason === 'not_facing_furnace'
+          ? 'Arahkan pandangan Anda menghadap langsung ke mulut krusibel tungku induksi di depan pagar panggung sebelum mencelupkan pirometer.'
+          : 'Posisi operator belum sesuai prosedur! Naik tangga ke atas panggung dan berdiri di depan pagar pengaman tungku induksi sebelum mencelupkan pirometer.';
+      reportSopViolation(
+        16,
+        'Mencelupkan Pirometer di Luar Panggung Depan Tungku',
+        posMsg,
+        { isSoftWarning: true }
+      );
+      return;
+    }
+    clearLanceDipTimers();
     inductionAudio.resume();
     inductionAudio.playClick();
-    set({ isLanceHeld: true, isLanceDipping: true, cameraPreset: 'lance', lanceManualDepth: 1.0 });
+    // Keep operator POV camera untouched on the platform; only dip the handheld lance into the melt bath
+    set({ isLanceHeld: true, isLanceDipping: true, lanceManualDepth: 1.0 });
 
-    setTimeout(() => {
-      const currentSim = get().sim;
+    lanceDipBeepTimer = setTimeout(() => {
+      lanceDipBeepTimer = null;
+      const cur = get();
+      if (!cur.isLanceHeld || !cur.isOperatorAtFurnaceDipZone) return;
+      const currentSim = cur.sim;
       const measured = Math.round(currentSim.temperatureC * 10) / 10;
       inductionAudio.playBeep();
       set({
@@ -2472,7 +2590,8 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       clearResolvedSopViolation();
     }, 2000);
 
-    setTimeout(() => {
+    lanceDipEndTimer = setTimeout(() => {
+      lanceDipEndTimer = null;
       set({ isLanceDipping: false, lanceManualDepth: 0.0 });
     }, 3600);
   },
@@ -2485,6 +2604,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
     set({ storedLancePos: pos });
   },
   returnLanceToRack: () => {
+    clearLanceDipTimers();
     set({
       isLanceHeld: false,
       heldTool: 'none',
@@ -2511,6 +2631,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       );
       return;
     }
+    if (tool !== 'lance') clearLanceDipTimers();
     set({
       heldTool: tool,
       isLanceHeld: tool === 'lance',
@@ -2556,17 +2677,17 @@ export const useSimStore = create<SimStoreState>((set, get) => {
     clearResolvedSopViolation();
   },
 
-  // Quick Melting 60s Fast-Forward
+  // Automatic 60s Pull-Power Melting Time-Lapse (Step 14)
   isMeltingFastForward: false,
   meltingCountdown: 60,
+  isMeltingDone: false,
   triggerQuickMelt60s: () => {
     const state = get();
-    if (!canTriggerQuickMelt60s(state)) return;
+    if (state.isMeltingDone || !canTriggerQuickMelt60s(state)) return;
     inductionAudio.resume();
     inductionAudio.playClick();
     set({
       isMeltingFastForward: true,
-      meltingCountdown: 60,
       panelBreakerOn: true,
       transformerBreakerOn: true,
       coolingTowerSwitchOn: true,
@@ -2628,10 +2749,20 @@ export const useSimStore = create<SimStoreState>((set, get) => {
 
     const newSim = stepSimulation(state.sim, dtRealSeconds, inputs, state.selectedMaterial);
 
-    // 2b. 60-second Fast-Forward Melting Override (adapts target temperature to active Job Order, e.g. 1510-1520°C for FCD)
+    // 2b. Automatic 60-second Pull-Power Melting Time-Lapse (Step 14, mirrors Step 10 Pre-heating)
+    // Auto-starts once Step 13 charging is done and potensio is raised to 150 kW; pauses cleanly if power drops.
     let newCountdown = state.meltingCountdown;
-    let newFastForward = state.isMeltingFastForward;
+    let newIsMeltingDone = state.isMeltingDone;
     const jobTargetTemp = JOB_ORDER_PRESETS[state.jobOrder]?.targetTempC ?? 1450;
+    const isAlreadyFullLiquid =
+      state.sim.meltFraction >= 0.99 && state.sim.temperatureC >= Math.max(1420, jobTargetTemp);
+    if (isAlreadyFullLiquid && !newIsMeltingDone && state.chargingStep >= 3 && !state.isMeltingFastForward) {
+      newIsMeltingDone = true;
+      newCountdown = 0;
+    }
+
+    const canAutoMeltNow = !newIsMeltingDone && canTriggerQuickMelt60s(state);
+    let newFastForward = canAutoMeltNow;
 
     if (newFastForward) {
       newCountdown = Math.max(0, newCountdown - dtRealSeconds);
@@ -2659,6 +2790,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
         newSim.meltFraction = 1.0;
         newSim.enthalpyJ = H_l + m * mat.specificHeatLiquid * Math.max(0, newSim.temperatureC - mat.meltingPointC);
         newFastForward = false;
+        newIsMeltingDone = true;
         inductionAudio.playSuccess();
       } else {
         if (progress > 0.05 && progress < 0.95) {
@@ -2833,7 +2965,10 @@ export const useSimStore = create<SimStoreState>((set, get) => {
         case 13:
           return state.chargingStep >= 3 && newFurnaceChargedFraction >= 0.85;
         case 14:
-          return state.potensioKw >= 140 && (newSim.meltFraction >= 0.85 || newSim.temperatureC >= 1150);
+          return (
+            state.potensioKw >= 140 &&
+            (newIsMeltingDone || (!newFastForward && (newSim.meltFraction >= 0.85 || newSim.temperatureC >= 1150)))
+          );
         case 15:
           return state.slagCoagulantAdded && state.isDeslagged && state.chemSampleVerified;
         case 16: {
@@ -2932,7 +3067,8 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       isCompletedMapChanged ||
       shouldOpenReportCard ||
       (newSim.waterTripFault !== state.sim.waterTripFault) ||
-      (newFastForward !== state.isMeltingFastForward);
+      (newFastForward !== state.isMeltingFastForward) ||
+      (newIsMeltingDone !== state.isMeltingDone);
 
     if (now - lastUiSyncTimestamp >= 125 || isStateChanged) {
       lastUiSyncTimestamp = now;
@@ -2952,6 +3088,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
         isPreheatDone: newIsPreheatDone,
         isMeltingFastForward: newFastForward,
         meltingCountdown: newCountdown,
+        isMeltingDone: newIsMeltingDone,
         ...(triggeredWaterFault
           ? {
               coilOn: false,
@@ -2978,6 +3115,7 @@ export const useSimStore = create<SimStoreState>((set, get) => {
       state.isPreheatDone = newIsPreheatDone;
       state.isMeltingFastForward = newFastForward;
       state.meltingCountdown = newCountdown;
+      state.isMeltingDone = newIsMeltingDone;
     }
   },
   });

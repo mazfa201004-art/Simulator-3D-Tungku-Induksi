@@ -57,9 +57,12 @@ export const SimulationHUD: React.FC = () => {
   const isHoldingLanceDip = useSimStore((s) => s.isHoldingLanceDip);
   const setIsHoldingLanceDip = useSimStore((s) => s.setIsHoldingLanceDip);
   const isLanceDipping = useSimStore((s) => s.isLanceDipping);
+  const isOperatorAtFurnaceDipZone = useSimStore((s) => s.isOperatorAtFurnaceDipZone);
+  const operatorDipZoneReason = useSimStore((s) => s.operatorDipZoneReason);
   const triggerLanceDip = useSimStore((s) => s.triggerLanceDip);
   const isMeltingFastForward = useSimStore((s) => s.isMeltingFastForward);
   const meltingCountdown = useSimStore((s) => s.meltingCountdown);
+  const isMeltingDone = useSimStore((s) => s.isMeltingDone);
   const immersionTempC = useSimStore((s) => s.immersionTempC);
   const ladleFilledFraction = useSimStore((s) => s.ladleFilledFraction);
   const isPouringStreamActive = useSimStore((s) => s.isPouringStreamActive);
@@ -1849,20 +1852,22 @@ export const SimulationHUD: React.FC = () => {
             </strong>
             <span> • Waktu Sim: </span>
             <strong style={{ color: '#38bdf8' }}>{Math.round(sim.simTimeSeconds)} s</strong>
-            {isMeltingFastForward && (
+            {(isMeltingFastForward || (!isMeltingDone && meltingCountdown < 60 && meltingCountdown > 0)) && (
               <span
                 style={{
                   marginLeft: '8px',
-                  background: 'rgba(234, 88, 12, 0.3)',
-                  border: '1px solid #f97316',
+                  background: isMeltingFastForward ? 'rgba(234, 88, 12, 0.3)' : 'rgba(51, 65, 85, 0.7)',
+                  border: `1px solid ${isMeltingFastForward ? '#f97316' : '#94a3b8'}`,
                   padding: '2px 8px',
                   borderRadius: '4px',
-                  color: '#fed7aa',
+                  color: isMeltingFastForward ? '#fed7aa' : '#e2e8f0',
                   fontWeight: 800,
                   fontSize: '11px',
                 }}
               >
-                ⚡ Akselerasi 60s: {Math.ceil(meltingCountdown)}s
+                {isMeltingFastForward
+                  ? `⚡ Time-Lapse 60s: ${Math.ceil(meltingCountdown)}s`
+                  : `⏸ Time-Lapse Dijeda: ${Math.ceil(meltingCountdown)}s`}
               </span>
             )}
           </div>
@@ -1972,31 +1977,74 @@ export const SimulationHUD: React.FC = () => {
             </div>
           )}
 
-          {/* Dip & Hold Button (Tap to auto-dip or hold to immerse) */}
+          {!isOperatorAtFurnaceDipZone ? (
+            <div
+              role="status"
+              style={{
+                width: '100%',
+                background: 'rgba(245, 158, 11, 0.18)',
+                border: '1px solid #f59e0b',
+                borderRadius: '6px',
+                padding: '6px 8px',
+                fontSize: isMobile ? '9.5px' : '10.5px',
+                fontWeight: 700,
+                color: '#fef08a',
+                textAlign: 'center',
+                lineHeight: 1.35,
+                boxSizing: 'border-box',
+              }}
+            >
+              {operatorDipZoneReason === 'not_facing_furnace'
+                ? 'Arahkan pandangan menghadap langsung ke mulut krusibel tungku induksi.'
+                : 'Naik tangga ke atas panggung dan berdiri di depan pagar tungku induksi untuk mencelupkan pirometer.'}
+            </div>
+          ) : (
+            <div
+              role="status"
+              style={{
+                width: '100%',
+                background: 'rgba(22, 163, 74, 0.18)',
+                border: '1px solid #4ade80',
+                borderRadius: '6px',
+                padding: '4px 8px',
+                fontSize: isMobile ? '9.5px' : '10.5px',
+                fontWeight: 700,
+                color: '#86efac',
+                textAlign: 'center',
+                lineHeight: 1.3,
+                boxSizing: 'border-box',
+              }}
+            >
+              ✓ Posisi siap di atas panggung depan tungku
+            </div>
+          )}
+
+          {/* Dip & Hold Button (Strictly requires standing on furnace platform facing crucible) */}
           <button
+            type="button"
+            aria-disabled={!isOperatorAtFurnaceDipZone}
             onPointerDown={(e) => {
               e.stopPropagation();
-              e.preventDefault();
+              if (!isOperatorAtFurnaceDipZone || isLanceDipping) return;
               inductionAudio.resume();
               inductionAudio.playClick();
               setIsHoldingLanceDip(true);
-              useSimStore.getState().setLanceManualDepth(1.0);
             }}
             onPointerUp={(e) => {
               e.stopPropagation();
-              e.preventDefault();
-              setIsHoldingLanceDip(false);
-              useSimStore.getState().setLanceManualDepth(0.0);
+              if (isHoldingLanceDip) {
+                setIsHoldingLanceDip(false);
+              }
             }}
             onPointerCancel={(e) => {
               e.stopPropagation();
-              setIsHoldingLanceDip(false);
-              useSimStore.getState().setLanceManualDepth(0.0);
+              if (isHoldingLanceDip) {
+                setIsHoldingLanceDip(false);
+              }
             }}
             onPointerLeave={() => {
               if (isHoldingLanceDip) {
                 setIsHoldingLanceDip(false);
-                useSimStore.getState().setLanceManualDepth(0.0);
               }
             }}
             onClick={(e) => {
@@ -2010,27 +2058,45 @@ export const SimulationHUD: React.FC = () => {
               width: '100%',
               padding: '10px 14px',
               borderRadius: '10px',
-              background: isHoldingLanceDip || isLanceDipping
+              background: !isOperatorAtFurnaceDipZone
+                ? '#1e293b'
+                : isHoldingLanceDip || isLanceDipping
                 ? 'radial-gradient(circle, #b91c1c 0%, #7f1d1d 100%)'
                 : 'radial-gradient(circle, #dc2626 0%, #991b1b 100%)',
-              border: `2px solid ${isHoldingLanceDip || isLanceDipping ? '#fca5a5' : '#ef4444'}`,
-              color: '#ffffff',
+              border: `2px solid ${
+                !isOperatorAtFurnaceDipZone
+                  ? '#64748b'
+                  : isHoldingLanceDip || isLanceDipping
+                  ? '#fca5a5'
+                  : '#ef4444'
+              }`,
+              color: !isOperatorAtFurnaceDipZone ? '#cbd5e1' : '#ffffff',
               fontSize: '12px',
               fontWeight: 900,
-              cursor: 'pointer',
+              cursor: !isOperatorAtFurnaceDipZone ? 'not-allowed' : 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: '8px',
-              boxShadow: isHoldingLanceDip || isLanceDipping
+              boxShadow: !isOperatorAtFurnaceDipZone
+                ? 'none'
+                : isHoldingLanceDip || isLanceDipping
                 ? '0 0 18px rgba(239, 68, 68, 0.8)'
                 : '0 4px 14px rgba(220, 38, 38, 0.55)',
-              transform: isHoldingLanceDip || isLanceDipping ? 'scale(0.98)' : 'scale(1)',
+              transform: isOperatorAtFurnaceDipZone && (isHoldingLanceDip || isLanceDipping) ? 'scale(0.98)' : 'scale(1)',
               transition: 'all 0.1s ease',
             }}
           >
-            <span>🔴</span>
-            <span>{isHoldingLanceDip || isLanceDipping ? 'MENCELUPKAN DI LOGAM CAIR...' : 'CELUPKAN / TAHAN (2 DETIK)'}</span>
+            <span aria-hidden="true">{!isOperatorAtFurnaceDipZone ? '🔒' : '🔴'}</span>
+            <span>
+              {!isOperatorAtFurnaceDipZone
+                ? operatorDipZoneReason === 'not_facing_furnace'
+                  ? 'HADAP KE KRUSIBEL TUNGKU'
+                  : 'NAIK KE PANGGUNG DEPAN TUNGKU'
+                : isHoldingLanceDip || isLanceDipping
+                ? 'MENCELUPKAN DI LOGAM CAIR...'
+                : 'CELUPKAN / TAHAN (2 DETIK)'}
+            </span>
           </button>
 
           {/* Manual Hanging Hint on Pegboard Hook 1 */}

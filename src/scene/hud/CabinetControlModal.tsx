@@ -41,6 +41,10 @@ export const CabinetControlModal: React.FC = () => {
   const setPotensioKw = useSimStore((s) => s.setPotensioKw);
   const preheatTimerRemaining = useSimStore((s) => s.preheatTimerRemaining);
   const isPreheatDone = useSimStore((s) => s.isPreheatDone);
+  const chargingStep = useSimStore((s) => s.chargingStep);
+  const isMeltingFastForward = useSimStore((s) => s.isMeltingFastForward);
+  const meltingCountdown = useSimStore((s) => s.meltingCountdown);
+  const isMeltingDone = useSimStore((s) => s.isMeltingDone);
   const isWaterPumpRunning = useSimStore((s) => s.isWaterPumpRunning);
   const waterPressureBar = useSimStore((s) => s.waterPressureBar);
   const interlockFaultReason = useSimStore((s) => s.interlockFaultReason);
@@ -1240,10 +1244,12 @@ export const CabinetControlModal: React.FC = () => {
               padding: '6px 10px',
               fontSize: '10.5px',
               fontWeight: 700,
-              color: isPreheatDone ? '#4ade80' : coilOn && potensioKw >= 10 ? '#fde047' : '#94a3b8',
+              color: isPreheatDone ? '#4ade80' : coilOn && potensioKw >= 10 ? '#fde047' : '#cbd5e1',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              gap: '8px',
+              flexWrap: 'wrap',
             }}
           >
             <span>STATUS PRE-HEATING KRUSIBEL (LANGKAH 10):</span>
@@ -1255,6 +1261,43 @@ export const CabinetControlModal: React.FC = () => {
                 : 'Atur Daya >= 10 kW & Tekan AC No. 1 untuk Memulai (15s)'}
             </span>
           </div>
+
+          {/* Automatic 60-Second Pull-Power Melting Time-Lapse Indicator (Langkah 14) */}
+          {isPreheatDone && chargingStep >= 3 && (
+            <div
+              style={{
+                background: isMeltingDone
+                  ? 'rgba(22, 163, 74, 0.2)'
+                  : isMeltingFastForward
+                  ? 'rgba(234, 88, 12, 0.24)'
+                  : 'rgba(30, 41, 59, 0.65)',
+                border: `1px solid ${
+                  isMeltingDone ? '#4ade80' : isMeltingFastForward ? '#fb923c' : '#475569'
+                }`,
+                borderRadius: '6px',
+                padding: '6px 10px',
+                fontSize: '10.5px',
+                fontWeight: 700,
+                color: isMeltingDone ? '#4ade80' : isMeltingFastForward ? '#fed7aa' : '#cbd5e1',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '8px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>STATUS PELEBURAN DAYA PENUH (LANGKAH 14):</span>
+              <span>
+                {isMeltingDone
+                  ? '✓ TIME-LAPSE 60 DETIK SELESAI (LOGAM CAIR PENUH)'
+                  : isMeltingFastForward
+                  ? `TIME-LAPSE OTOMATIS BERJALAN... SISA ${Math.ceil(meltingCountdown)} DETIK`
+                  : meltingCountdown < 60
+                  ? `DIJEDA (SISA ${Math.ceil(meltingCountdown)} DETIK): Kembalikan Potensio ke 150 kW`
+                  : 'Naikkan Potensio ke 150 kW (100%) untuk Time-Lapse Otomatis (60s)'}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </div>
